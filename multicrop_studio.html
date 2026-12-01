@@ -240,7 +240,7 @@
 <body class="flex flex-col h-screen w-screen bg-studio-bg text-slate-100 antialiased">
 
   <!-- Hidden File Input -->
-  <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" class="hidden" />
+  <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.jfif" class="hidden" />
 
   <!-- ===================================================================== -->
   <!-- TOP STUDIO TOOLBAR                                                    -->
@@ -450,7 +450,7 @@
         </div>
         <h2 class="text-lg font-bold text-white mb-2">Drop a Master Image to Slice</h2>
         <p class="text-xs sm:text-sm text-slate-400 leading-relaxed mb-6">
-          Drag &amp; drop any high-resolution <span class="text-slate-200 font-medium">PNG, JPG, WEBP, GIF, or SVG</span> here, or load our procedural sprite &amp; UI collage to test multi-zone slicing right away.
+          Drag &amp; drop any high-resolution <span class="text-slate-200 font-medium">PNG, JPG, JFIF, WEBP, GIF, or SVG</span> here, or load our procedural sprite &amp; UI collage to test multi-zone slicing right away.
         </p>
 
         <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -789,10 +789,16 @@
         }
       }
 
+      function isSupportedImageFile(file) {
+        if (!file) return false;
+        if (file.type && file.type.startsWith('image/')) return true;
+        return /\.(png|jpe?g|jfif|webp|gif|svg|bmp|avif)$/i.test(file.name || '');
+      }
+
       function handleFileUpload(file) {
         if (!file) return;
-        if (!file.type.startsWith('image/')) {
-          showToast('Please select a valid image file (PNG, JPG, WEBP, GIF, SVG).', 'error');
+        if (!isSupportedImageFile(file)) {
+          showToast('Please select a valid image file (PNG, JPG, JFIF, WEBP, GIF, SVG).', 'error');
           return;
         }
         const reader = new FileReader();

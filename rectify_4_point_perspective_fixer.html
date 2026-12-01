@@ -27,7 +27,7 @@
 <body class="font-sans antialiased bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white transition-colors duration-200">
 
   <!-- Hidden File Input for Image Upload -->
-  <input id="fileInput" type="file" accept="image/*" class="hidden" />
+  <input id="fileInput" type="file" accept="image/*,.jfif" class="hidden" />
 
   <!-- Global Drag-and-Drop Overlay -->
   <div id="dropOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-6">
@@ -38,7 +38,7 @@
         </svg>
       </div>
       <h2 class="text-xl font-semibold text-white">Drop your image anywhere</h2>
-      <p class="mt-2 text-sm text-slate-400">Supports PNG, JPG, WebP, and clipboard screenshots</p>
+      <p class="mt-2 text-sm text-slate-400">Supports PNG, JPG, JFIF, WebP, and clipboard screenshots</p>
     </div>
   </div>
 
@@ -1328,12 +1328,18 @@
         ];
       }
 
+      function isSupportedImageFile(file) {
+        if (!file) return false;
+        if (file.type && file.type.startsWith('image/')) return true;
+        return /\.(png|jpe?g|jfif|webp|gif|svg|bmp|avif)$/i.test(file.name || '');
+      }
+
       /**
        * Loads a user-provided File or Blob safely with error handling.
        */
       function loadUserImageFile(file) {
-        if (!file || !file.type.startsWith('image/')) {
-          showToast('Please select a valid image file (PNG, JPG, WebP).', 'error');
+        if (!isSupportedImageFile(file)) {
+          showToast('Please select a valid image file (PNG, JPG, JFIF, WebP).', 'error');
           return;
         }
 

@@ -123,7 +123,7 @@
             <!-- Action Buttons -->
             <div class="flex items-center gap-2 sm:gap-3 shrink-0">
                 <!-- Hidden Multi-File Input -->
-                <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" multiple class="hidden">
+                <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/svg+xml,.jfif" multiple class="hidden">
 
                 <button id="uploadBtn" type="button"
                     class="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] text-zinc-100 text-xs sm:text-sm font-medium border border-zinc-700/80 transition cursor-pointer">
@@ -261,7 +261,7 @@
                         </svg>
                     </div>
                     <p class="text-base font-semibold text-amber-200">Drop one or multiple signboard textures here</p>
-                    <p class="text-xs text-zinc-300">PNG, JPG, WebP, or SVG &mdash; batch edits &amp; exports at full original resolution</p>
+                    <p class="text-xs text-zinc-300">PNG, JPG, JFIF, WebP, or SVG &mdash; batch edits &amp; exports at full original resolution</p>
                 </div>
             </div>
 
@@ -1881,13 +1881,19 @@
             });
         }
 
+        function isSupportedImageFile(file) {
+            if (!file) return false;
+            if (file.type && file.type.startsWith('image/')) return true;
+            return /\.(png|jpe?g|jfif|webp|gif|svg|bmp|avif)$/i.test(file.name || '');
+        }
+
         /**
          * Imports one or multiple image files into the batch queue.
          */
         async function handleImageFiles(fileList) {
-            const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+            const files = Array.from(fileList || []).filter(isSupportedImageFile);
             if (files.length === 0) {
-                showToast('Please select valid image file(s) (PNG, JPG, WebP, SVG).', 'error');
+                showToast('Please select valid image file(s) (PNG, JPG, JFIF, WebP, SVG).', 'error');
                 return;
             }
 
