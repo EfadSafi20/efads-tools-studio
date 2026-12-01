@@ -1,0 +1,3283 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PureBoard — Minimal Reference Canvas</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS & THEME VARIABLES (Monochrome Frosted-Glass Aesthetic)
+       ========================================================================== */
+    :root {
+      --bg-canvas: #ffffff;
+      --dot-color: rgba(0, 0, 0, 0.13);
+      --glass-bg: rgba(255, 255, 255, 0.78);
+      --glass-bg-hover: rgba(242, 242, 245, 0.9);
+      --glass-bg-active: rgba(24, 24, 27, 0.08);
+      --glass-border: rgba(0, 0, 0, 0.1);
+      --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+      --text-primary: #141416;
+      --text-secondary: #686870;
+      --text-muted: #9e9ea6;
+      --accent-solid: #141416;
+      --accent-solid-text: #ffffff;
+      --selection-stroke: #141416;
+      --selection-fill: rgba(20, 20, 22, 0.05);
+      --handle-bg: #ffffff;
+      --handle-border: #141416;
+      --note-bg: rgba(250, 250, 252, 0.94);
+      --note-border: rgba(0, 0, 0, 0.12);
+      --divider: rgba(0, 0, 0, 0.08);
+      --backdrop-modal: rgba(255, 255, 255, 0.6);
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --radius-pill: 999px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #141416;
+      --dot-color: rgba(255, 255, 255, 0.12);
+      --glass-bg: rgba(28, 28, 32, 0.78);
+      --glass-bg-hover: rgba(44, 44, 50, 0.88);
+      --glass-bg-active: rgba(255, 255, 255, 0.12);
+      --glass-border: rgba(255, 255, 255, 0.1);
+      --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.36), 0 1px 2px rgba(0, 0, 0, 0.2);
+      --text-primary: #f4f4f6;
+      --text-secondary: #a1a1aa;
+      --text-muted: #686872;
+      --accent-solid: #f4f4f6;
+      --accent-solid-text: #141416;
+      --selection-stroke: #f4f4f6;
+      --selection-fill: rgba(244, 244, 246, 0.07);
+      --handle-bg: #141416;
+      --handle-border: #f4f4f6;
+      --note-bg: rgba(32, 32, 36, 0.94);
+      --note-border: rgba(255, 255, 255, 0.12);
+      --divider: rgba(255, 255, 255, 0.09);
+      --backdrop-modal: rgba(12, 12, 14, 0.65);
+    }
+
+    /* ==========================================================================
+       BASE & RESET
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    button, input, textarea {
+      font-family: inherit;
+      color: inherit;
+      outline: none;
+    }
+
+    button {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+    }
+
+    /* ==========================================================================
+       INFINITE CANVAS VIEWPORT & WORLD
+       ========================================================================== */
+    #viewport {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      cursor: default;
+    }
+
+    #viewport.mode-pan {
+      cursor: grab;
+    }
+
+    #viewport.mode-pan.is-panning,
+    #viewport.is-panning {
+      cursor: grabbing;
+    }
+
+    #dot-grid {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background-image: radial-gradient(var(--dot-color) 1px, transparent 1px);
+      background-size: 24px 24px;
+      opacity: 1;
+      transition: opacity 0.2s ease;
+    }
+
+    #dot-grid.hidden {
+      opacity: 0;
+    }
+
+    #world {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 0;
+      height: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    /* ==========================================================================
+       CANVAS ITEMS (IMAGES & NOTES)
+       ========================================================================== */
+    .canvas-item {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: center center;
+      cursor: move;
+      touch-action: none;
+    }
+
+    .canvas-item.is-locked {
+      cursor: default;
+    }
+
+    .canvas-item .item-content {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      pointer-events: none;
+    }
+
+    .canvas-item img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+      -webkit-user-drag: none;
+      border-radius: 2px;
+    }
+
+    /* Text Note Item */
+    .canvas-item.type-note .item-content {
+      pointer-events: auto;
+      background: var(--note-bg);
+      border: 1px solid var(--note-border);
+      border-radius: var(--radius-md);
+      box-shadow: var(--glass-shadow);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .note-editor {
+      width: 100%;
+      height: 100%;
+      resize: none;
+      border: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-size: 14px;
+      line-height: 1.5;
+      overflow: auto;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    .canvas-item.is-editing .note-editor {
+      pointer-events: auto;
+      user-select: text;
+      -webkit-user-select: text;
+      cursor: text;
+    }
+
+    /* Selection Outline & Handles */
+    .canvas-item.is-selected::after {
+      content: "";
+      position: absolute;
+      inset: -1px;
+      border: 1.5px solid var(--selection-stroke);
+      border-radius: 2px;
+      pointer-events: none;
+    }
+
+    .canvas-item.type-note.is-selected::after {
+      border-radius: var(--radius-md);
+    }
+
+    .canvas-item.is-locked.is-selected::after {
+      border-style: dashed;
+    }
+
+    .item-handles {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+    }
+
+    .canvas-item.is-selected:not(.is-locked) .item-handles {
+      display: block;
+    }
+
+    .handle {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      background: var(--handle-bg);
+      border: 1.5px solid var(--handle-border);
+      border-radius: 50%;
+      pointer-events: auto;
+      transform: translate(-50%, -50%);
+      transition: transform 0.1s ease;
+    }
+
+    .handle:hover {
+      transform: translate(-50%, -50%) scale(1.25);
+    }
+
+    .handle-nw { top: 0; left: 0; cursor: nwse-resize; }
+    .handle-ne { top: 0; left: 100%; cursor: nesw-resize; }
+    .handle-sw { top: 100%; left: 0; cursor: nesw-resize; }
+    .handle-se { top: 100%; left: 100%; cursor: nwse-resize; }
+
+    .handle-rot-stem {
+      position: absolute;
+      top: -22px;
+      left: 50%;
+      width: 1px;
+      height: 22px;
+      background: var(--handle-border);
+      transform: translateX(-50%);
+      pointer-events: none;
+    }
+
+    .handle-rot {
+      top: -26px;
+      left: 50%;
+      width: 11px;
+      height: 11px;
+      cursor: grab;
+    }
+
+    .handle-rot:active {
+      cursor: grabbing;
+    }
+
+    .lock-badge {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-primary);
+      pointer-events: none;
+    }
+
+    .canvas-item.is-locked .lock-badge {
+      display: flex;
+    }
+
+    /* Subtle highlight pulse when items are copied */
+    @keyframes copyPulse {
+      0% { box-shadow: 0 0 0 0 var(--selection-stroke); }
+      50% { box-shadow: 0 0 0 6px var(--selection-fill); }
+      100% { box-shadow: 0 0 0 0 transparent; }
+    }
+
+    .canvas-item.copy-pulse {
+      animation: copyPulse 0.36s ease-out;
+    }
+
+    /* Right-click context menu shortcut hint */
+    .ctx-shortcut {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-left: 16px;
+    }
+
+    /* Marquee Selection Box */
+    #marquee {
+      position: fixed;
+      border: 1px solid var(--selection-stroke);
+      background: var(--selection-fill);
+      pointer-events: none;
+      display: none;
+      z-index: 40;
+      border-radius: 2px;
+    }
+
+    /* Empty State Watermark */
+    #empty-state {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      text-align: center;
+      padding: 24px;
+      opacity: 1;
+      transition: opacity 0.25s ease;
+    }
+
+    #empty-state.hidden {
+      opacity: 0;
+    }
+
+    .empty-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--glass-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+    }
+
+    .empty-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
+      letter-spacing: -0.01em;
+    }
+
+    .empty-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      max-width: 300px;
+      line-height: 1.5;
+    }
+
+    /* Drag-over Overlay */
+    #drop-overlay {
+      position: fixed;
+      inset: 16px;
+      border: 1.5px dashed var(--text-primary);
+      border-radius: var(--radius-lg);
+      background: var(--glass-bg);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+      pointer-events: none;
+    }
+
+    #drop-overlay.active {
+      display: flex;
+    }
+
+    .drop-label {
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    /* ==========================================================================
+       FROSTED-GLASS HUD PANELS
+       ========================================================================== */
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+      border-radius: var(--radius-lg);
+    }
+
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 32px;
+      min-width: 32px;
+      padding: 0 8px;
+      border-radius: var(--radius-sm);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      transition: background-color 0.14s ease, color 0.14s ease, opacity 0.14s ease;
+      white-space: nowrap;
+    }
+
+    .hud-btn:hover {
+      background: var(--glass-bg-hover);
+    }
+
+    .hud-btn.active {
+      background: var(--accent-solid);
+      color: var(--accent-solid-text);
+    }
+
+    .hud-btn:disabled {
+      opacity: 0.35;
+      pointer-events: none;
+    }
+
+    .hud-btn svg {
+      width: 15px;
+      height: 15px;
+      stroke-width: 1.75;
+      flex-shrink: 0;
+    }
+
+    .hud-divider {
+      width: 1px;
+      height: 18px;
+      background: var(--divider);
+      margin: 0 3px;
+      flex-shrink: 0;
+    }
+
+    /* Top-Left: Board Switcher */
+    #hud-top-left {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      padding: 4px;
+    }
+
+    #board-trigger {
+      padding: 0 10px;
+      max-width: 210px;
+    }
+
+    #board-name-display {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 500;
+    }
+
+    /* Top-Right: File, Grid, Theme, Help */
+    #hud-top-right {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px;
+    }
+
+    /* Bottom-Center: Main Toolbar Dock */
+    #hud-bottom {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 4px 6px;
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    #hud-bottom::-webkit-scrollbar {
+      display: none;
+    }
+
+    #zoom-label {
+      min-width: 44px;
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* Dropdown Menus */
+    .dropdown-menu {
+      position: fixed;
+      min-width: 210px;
+      padding: 6px;
+      z-index: 150;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .dropdown-menu.open {
+      display: flex;
+    }
+
+    .dropdown-header {
+      padding: 6px 8px 4px;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .dropdown-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: var(--radius-sm);
+      font-size: 12.5px;
+      color: var(--text-primary);
+      text-align: left;
+      transition: background-color 0.12s ease;
+    }
+
+    .dropdown-item:hover {
+      background: var(--glass-bg-hover);
+    }
+
+    .dropdown-item.is-active {
+      background: var(--glass-bg-active);
+      font-weight: 500;
+    }
+
+    .dropdown-item-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      overflow: hidden;
+    }
+
+    .dropdown-item-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 145px;
+    }
+
+    .dropdown-sep {
+      height: 1px;
+      background: var(--divider);
+      margin: 4px 2px;
+    }
+
+    .board-count {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Floating Contextual Selection Toolbar */
+    #context-bar {
+      position: fixed;
+      z-index: 95;
+      display: none;
+      align-items: center;
+      gap: 2px;
+      padding: 4px 6px;
+      transform: translateX(-50%);
+      max-width: calc(100vw - 24px);
+    }
+
+    #context-bar.visible {
+      display: flex;
+    }
+
+    .opacity-control {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 6px;
+    }
+
+    .opacity-control input[type="range"] {
+      width: 58px;
+      height: 3px;
+      -webkit-appearance: none;
+      appearance: none;
+      background: var(--divider);
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    .opacity-control input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--text-primary);
+      cursor: pointer;
+    }
+
+    .opacity-control input[type="range"]::-moz-range-thumb {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      border: none;
+      background: var(--text-primary);
+      cursor: pointer;
+    }
+
+    /* ==========================================================================
+       MODALS (Shortcuts & Custom Dialog)
+       ========================================================================== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--backdrop-modal);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 300;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 460px;
+      padding: 20px;
+      max-height: 85vh;
+      overflow-y: auto;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    .modal-title {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .shortcut-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 9px 16px;
+      align-items: center;
+    }
+
+    .shortcut-desc {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: var(--glass-bg-active);
+      border: 1px solid var(--glass-border);
+      color: var(--text-primary);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    /* Dialog Input & Actions */
+    .dialog-input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--glass-border);
+      background: var(--glass-bg-active);
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+
+    .dialog-input:focus {
+      border-color: var(--text-primary);
+    }
+
+    .dialog-msg {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      margin-bottom: 18px;
+    }
+
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .btn-secondary {
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--glass-border);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .btn-secondary:hover {
+      background: var(--glass-bg-hover);
+    }
+
+    .btn-primary {
+      padding: 7px 14px;
+      border-radius: var(--radius-sm);
+      background: var(--accent-solid);
+      color: var(--accent-solid-text);
+      font-size: 12.5px;
+      font-weight: 500;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.88;
+    }
+
+    /* ==========================================================================
+       TOAST NOTIFICATIONS (Subtle Monochrome)
+       ========================================================================== */
+    #toast-container {
+      position: fixed;
+      bottom: 66px;
+      right: 16px;
+      z-index: 250;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .toast {
+      padding: 8px 13px;
+      border-radius: var(--radius-md);
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      opacity: 0;
+      transform: translateY(6px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Mobile Tweaks */
+    @media (max-width: 640px) {
+      #hud-top-left { top: 10px; left: 10px; }
+      #hud-top-right { top: 10px; right: 10px; }
+      #hud-bottom { bottom: 12px; }
+      .hide-sm { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Infinite Canvas Viewport -->
+  <div id="viewport">
+    <div id="dot-grid"></div>
+    <div id="world"></div>
+    <div id="marquee"></div>
+  </div>
+
+  <!-- Empty State Hint -->
+  <div id="empty-state">
+    <div class="empty-icon">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+        <circle cx="8.5" cy="8.5" r="1.5"></circle>
+        <path d="M21 15l-5-5L5 21"></path>
+      </svg>
+    </div>
+    <div class="empty-title">Your reference board is empty</div>
+    <div class="empty-sub">Paste images anywhere (Ctrl+V), drag &amp; drop files or .ref boards, or press T to add a note.</div>
+  </div>
+
+  <!-- Drag & Drop Fullscreen Overlay -->
+  <div id="drop-overlay">
+    <div class="drop-label">Drop images or .ref board file</div>
+  </div>
+
+  <!-- Top-Left HUD: Board Switcher -->
+  <div id="hud-top-left" class="glass-panel">
+    <button id="board-trigger" class="hud-btn" title="Switch or manage boards">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+        <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+        <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+      </svg>
+      <span id="board-name-display">Untitled Board</span>
+      <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="6 9 12 15 18 9"></polyline>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Board Switcher Dropdown -->
+  <div id="board-menu" class="dropdown-menu glass-panel">
+    <div class="dropdown-header">Boards</div>
+    <div id="board-list"></div>
+    <div class="dropdown-sep"></div>
+    <button id="btn-new-board" class="dropdown-item">
+      <span class="dropdown-item-left">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+        New Board
+      </span>
+    </button>
+    <button id="btn-rename-board" class="dropdown-item">
+      <span class="dropdown-item-left">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+        Rename Board
+      </span>
+    </button>
+    <button id="btn-duplicate-board" class="dropdown-item">
+      <span class="dropdown-item-left">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+        Duplicate Board
+      </span>
+    </button>
+    <button id="btn-delete-board" class="dropdown-item">
+      <span class="dropdown-item-left">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
+        Delete Board
+      </span>
+    </button>
+    <div class="dropdown-sep"></div>
+    <button id="btn-clear-cache" class="dropdown-item">
+      <span class="dropdown-item-left">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"></path><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+        Clear Local Cache
+      </span>
+    </button>
+  </div>
+
+  <!-- Top-Right HUD: Export/Import .ref, Grid, Theme, Shortcuts -->
+  <div id="hud-top-right" class="glass-panel">
+    <button id="btn-export-trigger" class="hud-btn" title="Export .ref file">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </svg>
+      <span class="hide-sm">Export</span>
+    </button>
+    <button id="btn-import-ref" class="hud-btn" title="Import .ref file">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="17 8 12 3 7 8"></polyline>
+        <line x1="12" y1="3" x2="12" y2="15"></line>
+      </svg>
+      <span class="hide-sm">Import</span>
+    </button>
+    <div class="hud-divider"></div>
+    <button id="btn-toggle-grid" class="hud-btn" title="Toggle Dot Grid (G)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="5" cy="5" r="1"></circle><circle cx="12" cy="5" r="1"></circle><circle cx="19" cy="5" r="1"></circle>
+        <circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle>
+        <circle cx="5" cy="19" r="1"></circle><circle cx="12" cy="19" r="1"></circle><circle cx="19" cy="19" r="1"></circle>
+      </svg>
+    </button>
+    <button id="btn-toggle-theme" class="hud-btn" title="Toggle Light / Dark Mode">
+      <svg id="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+      </svg>
+      <svg id="icon-sun" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="5"></circle>
+        <line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line>
+        <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+        <line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line>
+        <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+      </svg>
+    </button>
+    <button id="btn-shortcuts" class="hud-btn" title="Keyboard Shortcuts (?)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
+        <line x1="12" y1="17" x2="12.01" y2="17"></line>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Export Dropdown Menu -->
+  <div id="export-menu" class="dropdown-menu glass-panel">
+    <div class="dropdown-header">Export .ref File</div>
+    <button id="btn-export-active" class="dropdown-item">
+      <span class="dropdown-item-left">Export Active Board (.ref)</span>
+    </button>
+    <button id="btn-export-all" class="dropdown-item">
+      <span class="dropdown-item-left">Export All Boards (.ref)</span>
+    </button>
+  </div>
+
+  <!-- Bottom-Center Floating Dock -->
+  <div id="hud-bottom" class="glass-panel">
+    <button id="tool-select" class="hud-btn active" title="Select Tool (V)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 4l7.07 17 2.51-7.39L21 11.07z"></path>
+      </svg>
+    </button>
+    <button id="tool-pan" class="hud-btn" title="Pan / Hand Tool (H or Space)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"></path>
+        <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v6"></path>
+        <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"></path>
+        <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"></path>
+      </svg>
+    </button>
+    <div class="hud-divider"></div>
+    <button id="btn-add-image" class="hud-btn" title="Add Local Images">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+        <circle cx="8.5" cy="8.5" r="1.5"></circle>
+        <polyline points="21 15 16 10 5 21"></polyline>
+      </svg>
+    </button>
+    <button id="btn-add-note" class="hud-btn" title="Add Text Note (T)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="4 7 4 4 20 4 20 7"></polyline>
+        <line x1="9" y1="20" x2="15" y2="20"></line>
+        <line x1="12" y1="4" x2="12" y2="20"></line>
+      </svg>
+    </button>
+    <button id="btn-pack" class="hud-btn" title="Auto-Pack / Tidy Grid">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+        <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+        <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+        <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+      </svg>
+    </button>
+    <div class="hud-divider"></div>
+    <button id="btn-undo" class="hud-btn" title="Undo (Ctrl+Z)" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="9 14 4 9 9 4"></polyline>
+        <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+      </svg>
+    </button>
+    <button id="btn-redo" class="hud-btn" title="Redo (Ctrl+Y)" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="15 14 20 9 15 4"></polyline>
+        <path d="M4 20v-7a4 4 0 0 1 4-4h12"></path>
+      </svg>
+    </button>
+    <div class="hud-divider"></div>
+    <button id="btn-zoom-out" class="hud-btn" title="Zoom Out (-)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+    </button>
+    <button id="btn-zoom-reset" class="hud-btn" title="Reset Zoom to 100%">
+      <span id="zoom-label">100%</span>
+    </button>
+    <button id="btn-zoom-in" class="hud-btn" title="Zoom In (+)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
+    </button>
+    <button id="btn-fit-all" class="hud-btn" title="Fit All to Screen (F)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Floating Contextual Selection Toolbar -->
+  <div id="context-bar" class="glass-panel">
+    <button id="ctx-copy" class="hud-btn" title="Copy to Clipboard (Ctrl+C)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+      </svg>
+      <span class="hide-sm">Copy</span>
+    </button>
+    <button id="ctx-save-png" class="hud-btn" title="Save Selection as PNG">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </svg>
+    </button>
+    <div class="hud-divider"></div>
+    <button id="ctx-flip-h" class="hud-btn" title="Flip Horizontal">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3"></path>
+        <path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"></path>
+        <line x1="12" y1="20" x2="12" y2="4"></line>
+      </svg>
+    </button>
+    <button id="ctx-flip-v" class="hud-btn" title="Flip Vertical">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"></path>
+        <path d="M21 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3"></path>
+        <line x1="4" y1="12" x2="20" y2="12"></line>
+      </svg>
+    </button>
+    <button id="ctx-grayscale" class="hud-btn" title="Grayscale (Value Check)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M12 3v18"></path>
+        <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" opacity="0.35"></path>
+      </svg>
+    </button>
+    <div class="opacity-control" title="Opacity">
+      <input id="ctx-opacity" type="range" min="10" max="100" value="100" />
+    </div>
+    <div class="hud-divider"></div>
+    <button id="ctx-front" class="hud-btn" title="Bring to Front">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="8" y="8" width="12" height="12" rx="2"></rect>
+        <path d="M4 16V6a2 2 0 0 1 2-2h10"></path>
+      </svg>
+    </button>
+    <button id="ctx-back" class="hud-btn" title="Send to Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4" y="4" width="12" height="12" rx="2"></rect>
+        <path d="M20 8v10a2 2 0 0 1-2 2H8"></path>
+      </svg>
+    </button>
+    <button id="ctx-lock" class="hud-btn" title="Lock / Unlock">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+      </svg>
+    </button>
+    <button id="ctx-reset" class="hud-btn" title="Reset Transform">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+        <path d="M3 3v5h5"></path>
+      </svg>
+    </button>
+    <div class="hud-divider"></div>
+    <button id="ctx-delete" class="hud-btn" title="Delete (Del)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="3 6 5 6 21 6"></polyline>
+        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+      </svg>
+    </button>
+  </div>
+
+  <!-- Right-Click Context Menu -->
+  <div id="canvas-context-menu" class="dropdown-menu glass-panel"></div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div id="shortcuts-modal" class="modal-backdrop">
+    <div class="modal-card glass-panel">
+      <div class="modal-header">
+        <div class="modal-title">Keyboard Shortcuts</div>
+        <button id="close-shortcuts" class="hud-btn" title="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="shortcut-grid">
+        <span class="shortcut-desc">Copy selected item(s) to clipboard</span><span class="kbd">Ctrl / Cmd + C</span>
+        <span class="shortcut-desc">Cut selected item(s)</span><span class="kbd">Ctrl / Cmd + X</span>
+        <span class="shortcut-desc">Paste image or board items</span><span class="kbd">Ctrl / Cmd + V</span>
+        <span class="shortcut-desc">Duplicate selected item(s)</span><span class="kbd">Ctrl / Cmd + D</span>
+        <span class="shortcut-desc">Pan canvas</span><span class="kbd">Space / Middle / Right Drag</span>
+        <span class="shortcut-desc">Context menu</span><span class="kbd">Right-Click</span>
+        <span class="shortcut-desc">Zoom toward cursor</span><span class="kbd">Scroll Wheel</span>
+        <span class="shortcut-desc">Fit all items to screen</span><span class="kbd">F</span>
+        <span class="shortcut-desc">Reset zoom to 100%</span><span class="kbd">0</span>
+        <span class="shortcut-desc">Focus / zoom on item</span><span class="kbd">Double-Click Image</span>
+        <span class="shortcut-desc">Select / Pan tool</span><span class="kbd">V / H</span>
+        <span class="shortcut-desc">Add floating text note</span><span class="kbd">T</span>
+        <span class="shortcut-desc">Multi-select / Snap rotation 15°</span><span class="kbd">Shift</span>
+        <span class="shortcut-desc">Select all items</span><span class="kbd">Ctrl / Cmd + A</span>
+        <span class="shortcut-desc">Undo / Redo</span><span class="kbd">Ctrl+Z / Ctrl+Y</span>
+        <span class="shortcut-desc">Toggle dot grid</span><span class="kbd">G</span>
+        <span class="shortcut-desc">Delete selected items</span><span class="kbd">Del / Backspace</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Prompt / Confirm Modal (Zero native alert/confirm) -->
+  <div id="dialog-modal" class="modal-backdrop">
+    <div class="modal-card glass-panel" style="max-width: 360px;">
+      <div class="modal-header">
+        <div id="dialog-title" class="modal-title">Board</div>
+      </div>
+      <div id="dialog-message" class="dialog-msg" style="display:none;"></div>
+      <input id="dialog-input" class="dialog-input" type="text" autocomplete="off" style="display:none;" />
+      <div class="dialog-actions">
+        <button id="dialog-cancel" class="btn-secondary">Cancel</button>
+        <button id="dialog-confirm" class="btn-primary">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden File Inputs -->
+  <input id="file-image-input" type="file" accept="image/*" multiple style="display:none" />
+  <input id="file-ref-input" type="file" accept=".ref,application/json" style="display:none" />
+
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* ==========================================================================
+         INDEXEDDB PERSISTENCE LAYER (Local Browser Cache)
+         ========================================================================== */
+      const DB_NAME = "PureBoardCacheDB";
+      const DB_VERSION = 1;
+      let db = null;
+
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const database = e.target.result;
+            if (!database.objectStoreNames.contains("boards")) {
+              database.createObjectStore("boards", { keyPath: "id" });
+            }
+            if (!database.objectStoreNames.contains("meta")) {
+              database.createObjectStore("meta", { keyPath: "key" });
+            }
+          };
+          req.onsuccess = (e) => {
+            db = e.target.result;
+            resolve(db);
+          };
+          req.onerror = (e) => reject(e.target.error);
+        });
+      }
+
+      function dbGetAll(storeName) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, "readonly");
+          const req = tx.objectStore(storeName).getAll();
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbPut(storeName, value) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, "readwrite");
+          const req = tx.objectStore(storeName).put(value);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function dbDelete(storeName, key) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, "readwrite");
+          const req = tx.objectStore(storeName).delete(key);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      /* ==========================================================================
+         APPLICATION STATE
+         ========================================================================== */
+      const state = {
+        boards: [],
+        activeBoardId: null,
+        selectedIds: new Set(),
+        tool: "select", // "select" | "pan"
+        spacePressed: false,
+        theme: "light",
+        showGrid: true,
+        cursor: { x: window.innerWidth / 2, y: window.innerHeight / 2 },
+        history: {}, // boardId -> { undo: [], redo: [] }
+        zCounter: 1,
+        internalClipboard: null, // { items, sourceBoardId, blobSize, text, pasteCount }
+      };
+
+      const uid = () => "id_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+      const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+      function getActiveBoard() {
+        return state.boards.find((b) => b.id === state.activeBoardId) || null;
+      }
+
+      function createDefaultBoard(name = "Untitled Board") {
+        return {
+          id: uid(),
+          name,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          viewport: { tx: window.innerWidth / 2, ty: window.innerHeight / 2, zoom: 1 },
+          items: [],
+        };
+      }
+
+      /* ==========================================================================
+         DOM REFERENCES
+         ========================================================================== */
+      const dom = {
+        viewport: document.getElementById("viewport"),
+        dotGrid: document.getElementById("dot-grid"),
+        world: document.getElementById("world"),
+        marquee: document.getElementById("marquee"),
+        emptyState: document.getElementById("empty-state"),
+        dropOverlay: document.getElementById("drop-overlay"),
+        boardTrigger: document.getElementById("board-trigger"),
+        boardNameDisplay: document.getElementById("board-name-display"),
+        boardMenu: document.getElementById("board-menu"),
+        boardList: document.getElementById("board-list"),
+        exportTrigger: document.getElementById("btn-export-trigger"),
+        exportMenu: document.getElementById("export-menu"),
+        contextBar: document.getElementById("context-bar"),
+        canvasContextMenu: document.getElementById("canvas-context-menu"),
+        zoomLabel: document.getElementById("zoom-label"),
+        toolSelect: document.getElementById("tool-select"),
+        toolPan: document.getElementById("tool-pan"),
+        btnUndo: document.getElementById("btn-undo"),
+        btnRedo: document.getElementById("btn-redo"),
+        btnGrid: document.getElementById("btn-toggle-grid"),
+        btnTheme: document.getElementById("btn-toggle-theme"),
+        iconMoon: document.getElementById("icon-moon"),
+        iconSun: document.getElementById("icon-sun"),
+        fileImageInput: document.getElementById("file-image-input"),
+        fileRefInput: document.getElementById("file-ref-input"),
+        shortcutsModal: document.getElementById("shortcuts-modal"),
+        dialogModal: document.getElementById("dialog-modal"),
+        dialogTitle: document.getElementById("dialog-title"),
+        dialogMsg: document.getElementById("dialog-message"),
+        dialogInput: document.getElementById("dialog-input"),
+        dialogCancel: document.getElementById("dialog-cancel"),
+        dialogConfirm: document.getElementById("dialog-confirm"),
+        toastContainer: document.getElementById("toast-container"),
+        ctxOpacity: document.getElementById("ctx-opacity"),
+        ctxGrayscale: document.getElementById("ctx-grayscale"),
+        ctxLock: document.getElementById("ctx-lock"),
+      };
+
+      /* ==========================================================================
+         TOAST NOTIFICATIONS & CUSTOM DIALOG MODAL
+         ========================================================================== */
+      function showToast(message) {
+        const toast = document.createElement("div");
+        toast.className = "toast";
+        toast.textContent = message;
+        dom.toastContainer.appendChild(toast);
+        requestAnimationFrame(() => toast.classList.add("show"));
+        setTimeout(() => {
+          toast.classList.remove("show");
+          setTimeout(() => toast.remove(), 220);
+        }, 2300);
+      }
+
+      function showDialog({ title = "Board", message = "", inputValue, confirmText = "Confirm" }) {
+        return new Promise((resolve) => {
+          const isPrompt = inputValue !== undefined;
+          dom.dialogTitle.textContent = title;
+          dom.dialogConfirm.textContent = confirmText;
+
+          if (message) {
+            dom.dialogMsg.textContent = message;
+            dom.dialogMsg.style.display = "block";
+          } else {
+            dom.dialogMsg.style.display = "none";
+          }
+
+          if (isPrompt) {
+            dom.dialogInput.value = inputValue;
+            dom.dialogInput.style.display = "block";
+          } else {
+            dom.dialogInput.style.display = "none";
+          }
+
+          dom.dialogModal.classList.add("open");
+          if (isPrompt) {
+            setTimeout(() => {
+              dom.dialogInput.focus();
+              dom.dialogInput.select();
+            }, 20);
+          }
+
+          const cleanup = (result) => {
+            dom.dialogModal.classList.remove("open");
+            dom.dialogConfirm.onclick = null;
+            dom.dialogCancel.onclick = null;
+            dom.dialogModal.onclick = null;
+            dom.dialogInput.onkeydown = null;
+            resolve(result);
+          };
+
+          const submit = () => {
+            if (isPrompt) {
+              const trimmed = dom.dialogInput.value.trim();
+              cleanup(trimmed || null);
+            } else {
+              cleanup(true);
+            }
+          };
+
+          dom.dialogConfirm.onclick = submit;
+          dom.dialogCancel.onclick = () => cleanup(isPrompt ? null : false);
+          dom.dialogModal.onclick = (e) => {
+            if (e.target === dom.dialogModal) cleanup(isPrompt ? null : false);
+          };
+          dom.dialogInput.onkeydown = (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              submit();
+            } else if (e.key === "Escape") {
+              e.preventDefault();
+              cleanup(null);
+            }
+          };
+        });
+      }
+
+      /* ==========================================================================
+         PERSISTENCE HELPERS & UNDO / REDO HISTORY
+         ========================================================================== */
+      let saveTimer = null;
+
+      function saveMeta(key, value) {
+        if (!db) return;
+        dbPut("meta", { key, value }).catch((err) => console.error("Meta save failed:", err));
+      }
+
+      function scheduleSave(board = getActiveBoard()) {
+        if (!board || !db) return;
+        board.updatedAt = Date.now();
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          dbPut("boards", board).catch((err) => console.error("Board save failed:", err));
+        }, 200);
+      }
+
+      function cloneItems(items) {
+        return items.map((it) => ({ ...it }));
+      }
+
+      function getBoardHistory(boardId) {
+        if (!state.history[boardId]) {
+          state.history[boardId] = { undo: [], redo: [] };
+        }
+        return state.history[boardId];
+      }
+
+      function updateUndoRedoButtons() {
+        const board = getActiveBoard();
+        if (!board) {
+          dom.btnUndo.disabled = true;
+          dom.btnRedo.disabled = true;
+          return;
+        }
+        const hist = getBoardHistory(board.id);
+        dom.btnUndo.disabled = hist.undo.length === 0;
+        dom.btnRedo.disabled = hist.redo.length === 0;
+      }
+
+      function pushHistory() {
+        const board = getActiveBoard();
+        if (!board) return;
+        const hist = getBoardHistory(board.id);
+        hist.undo.push(cloneItems(board.items));
+        if (hist.undo.length > 40) hist.undo.shift();
+        hist.redo = [];
+        updateUndoRedoButtons();
+      }
+
+      function undo() {
+        const board = getActiveBoard();
+        if (!board) return;
+        const hist = getBoardHistory(board.id);
+        if (!hist.undo.length) return;
+        hist.redo.push(cloneItems(board.items));
+        board.items = hist.undo.pop();
+        state.selectedIds = new Set(
+          [...state.selectedIds].filter((id) => board.items.some((i) => i.id === id))
+        );
+        renderAllItems();
+        updateUndoRedoButtons();
+        scheduleSave(board);
+      }
+
+      function redo() {
+        const board = getActiveBoard();
+        if (!board) return;
+        const hist = getBoardHistory(board.id);
+        if (!hist.redo.length) return;
+        hist.undo.push(cloneItems(board.items));
+        board.items = hist.redo.pop();
+        state.selectedIds = new Set(
+          [...state.selectedIds].filter((id) => board.items.some((i) => i.id === id))
+        );
+        renderAllItems();
+        updateUndoRedoButtons();
+        scheduleSave(board);
+      }
+
+      /* ==========================================================================
+         VIEWPORT, COORDINATE TRANSFORMS & ZOOM
+         ========================================================================== */
+      let animFrameId = null;
+
+      function screenToWorld(sx, sy) {
+        const board = getActiveBoard();
+        if (!board) return { x: sx, y: sy };
+        return {
+          x: (sx - board.viewport.tx) / board.viewport.zoom,
+          y: (sy - board.viewport.ty) / board.viewport.zoom,
+        };
+      }
+
+      function worldToScreen(wx, wy) {
+        const board = getActiveBoard();
+        if (!board) return { x: wx, y: wy };
+        return {
+          x: wx * board.viewport.zoom + board.viewport.tx,
+          y: wy * board.viewport.zoom + board.viewport.ty,
+        };
+      }
+
+      function applyViewport() {
+        const board = getActiveBoard();
+        if (!board) return;
+        const { tx, ty, zoom } = board.viewport;
+        dom.world.style.transform = `translate(${tx}px, ${ty}px) scale(${zoom})`;
+
+        let gridSize = 24 * zoom;
+        while (gridSize < 12) gridSize *= 2;
+        while (gridSize > 64) gridSize /= 2;
+        dom.dotGrid.style.backgroundSize = `${gridSize}px ${gridSize}px`;
+        dom.dotGrid.style.backgroundPosition = `${tx}px ${ty}px`;
+
+        dom.zoomLabel.textContent = `${Math.round(zoom * 100)}%`;
+        updateContextBar();
+      }
+
+      function zoomAtPoint(nextZoom, sx, sy) {
+        const board = getActiveBoard();
+        if (!board) return;
+        if (animFrameId) {
+          cancelAnimationFrame(animFrameId);
+          animFrameId = null;
+        }
+        const clamped = clamp(nextZoom, 0.08, 8);
+        const worldPt = screenToWorld(sx, sy);
+        board.viewport.zoom = clamped;
+        board.viewport.tx = sx - worldPt.x * clamped;
+        board.viewport.ty = sy - worldPt.y * clamped;
+        applyViewport();
+        scheduleSave(board);
+      }
+
+      function animateViewportTo(targetTx, targetTy, targetZoom) {
+        const board = getActiveBoard();
+        if (!board) return;
+        if (animFrameId) cancelAnimationFrame(animFrameId);
+
+        const startTx = board.viewport.tx;
+        const startTy = board.viewport.ty;
+        const startZoom = board.viewport.zoom;
+        const startTime = performance.now();
+        const duration = 220;
+
+        const step = (now) => {
+          const t = clamp((now - startTime) / duration, 0, 1);
+          const ease = 1 - Math.pow(1 - t, 3);
+          board.viewport.tx = startTx + (targetTx - startTx) * ease;
+          board.viewport.ty = startTy + (targetTy - startTy) * ease;
+          board.viewport.zoom = startZoom + (targetZoom - startZoom) * ease;
+          applyViewport();
+          if (t < 1) {
+            animFrameId = requestAnimationFrame(step);
+          } else {
+            animFrameId = null;
+            scheduleSave(board);
+          }
+        };
+        animFrameId = requestAnimationFrame(step);
+      }
+
+      function fitItemsToScreen(itemsOverride = null) {
+        const board = getActiveBoard();
+        if (!board) return;
+        const list = itemsOverride && itemsOverride.length ? itemsOverride : board.items;
+        if (!list.length) {
+          animateViewportTo(window.innerWidth / 2, window.innerHeight / 2, 1);
+          return;
+        }
+
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const it of list) {
+          const b = getRotatedBounds(it);
+          minX = Math.min(minX, b.minX);
+          minY = Math.min(minY, b.minY);
+          maxX = Math.max(maxX, b.maxX);
+          maxY = Math.max(maxY, b.maxY);
+        }
+
+        const pad = 88;
+        const availW = Math.max(120, window.innerWidth - pad * 2);
+        const availH = Math.max(120, window.innerHeight - pad * 2);
+        const boxW = Math.max(1, maxX - minX);
+        const boxH = Math.max(1, maxY - minY);
+        const targetZoom = clamp(Math.min(availW / boxW, availH / boxH), 0.1, 2.5);
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        const targetTx = window.innerWidth / 2 - cx * targetZoom;
+        const targetTy = window.innerHeight / 2 - cy * targetZoom;
+        animateViewportTo(targetTx, targetTy, targetZoom);
+      }
+
+      /* ==========================================================================
+         CANVAS ITEM DOM RENDERING, SELECTION & CONTEXT BAR
+         ========================================================================== */
+      function getItemElement(id) {
+        return dom.world.querySelector(`.canvas-item[data-id="${id}"]`);
+      }
+
+      function syncItemDOM(el, item) {
+        el.style.left = `${item.x}px`;
+        el.style.top = `${item.y}px`;
+        el.style.width = `${item.w}px`;
+        el.style.height = `${item.h}px`;
+        el.style.zIndex = String(item.z || 1);
+        el.style.opacity = String(item.opacity ?? 1);
+        el.style.transform = `rotate(${item.rotation || 0}deg)`;
+
+        el.classList.toggle("is-locked", Boolean(item.locked));
+        el.classList.toggle("is-selected", state.selectedIds.has(item.id));
+
+        const content = el.querySelector(".item-content");
+        if (content) {
+          const sx = item.flipH ? -1 : 1;
+          const sy = item.flipV ? -1 : 1;
+          content.style.transform = sx !== 1 || sy !== 1 ? `scale(${sx}, ${sy})` : "";
+          content.style.filter = item.grayscale ? "grayscale(100%)" : "";
+        }
+
+        if (item.type === "note") {
+          const ta = el.querySelector(".note-editor");
+          if (ta && document.activeElement !== ta && ta.value !== (item.text || "")) {
+            ta.value = item.text || "";
+          }
+        }
+      }
+
+      function createItemDOM(item) {
+        const el = document.createElement("div");
+        el.className = `canvas-item type-${item.type}`;
+        el.dataset.id = item.id;
+
+        const content = document.createElement("div");
+        content.className = "item-content";
+
+        if (item.type === "image") {
+          const img = document.createElement("img");
+          img.src = item.src;
+          img.draggable = false;
+          img.alt = "";
+          content.appendChild(img);
+
+          el.addEventListener("dblclick", (e) => {
+            e.stopPropagation();
+            const board = getActiveBoard();
+            const current = board?.items.find((i) => i.id === item.id);
+            if (current) fitItemsToScreen([current]);
+          });
+        } else if (item.type === "note") {
+          const ta = document.createElement("textarea");
+          ta.className = "note-editor";
+          ta.placeholder = "Type a note...";
+          ta.value = item.text || "";
+          ta.addEventListener("input", () => {
+            const board = getActiveBoard();
+            const current = board?.items.find((i) => i.id === item.id);
+            if (current) {
+              current.text = ta.value;
+              scheduleSave(board);
+            }
+          });
+          ta.addEventListener("blur", () => {
+            el.classList.remove("is-editing");
+            scheduleSave();
+          });
+          content.appendChild(ta);
+
+          el.addEventListener("dblclick", (e) => {
+            e.stopPropagation();
+            const board = getActiveBoard();
+            const current = board?.items.find((i) => i.id === item.id);
+            if (!current || current.locked) return;
+            pushHistory();
+            el.classList.add("is-editing");
+            ta.focus();
+          });
+        }
+
+        const lockBadge = document.createElement("div");
+        lockBadge.className = "lock-badge";
+        lockBadge.innerHTML = `<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>`;
+
+        const handles = document.createElement("div");
+        handles.className = "item-handles";
+        handles.innerHTML = `
+          <div class="handle handle-nw" data-handle="nw"></div>
+          <div class="handle handle-ne" data-handle="ne"></div>
+          <div class="handle handle-sw" data-handle="sw"></div>
+          <div class="handle handle-se" data-handle="se"></div>
+          <div class="handle-rot-stem"></div>
+          <div class="handle handle-rot" data-handle="rot" title="Rotate (hold Shift to snap 15°)"></div>
+        `;
+
+        el.appendChild(content);
+        el.appendChild(lockBadge);
+        el.appendChild(handles);
+
+        syncItemDOM(el, item);
+        return el;
+      }
+
+      function renderAllItems() {
+        const board = getActiveBoard();
+        dom.world.innerHTML = "";
+        if (!board) return;
+
+        let maxZ = 1;
+        for (const it of board.items) {
+          if ((it.z || 1) > maxZ) maxZ = it.z;
+          dom.world.appendChild(createItemDOM(it));
+        }
+        state.zCounter = maxZ + 1;
+        dom.emptyState.classList.toggle("hidden", board.items.length > 0);
+        updateSelectionClasses();
+      }
+
+      function updateSelectionClasses() {
+        const els = dom.world.querySelectorAll(".canvas-item");
+        for (const el of els) {
+          el.classList.toggle("is-selected", state.selectedIds.has(el.dataset.id));
+        }
+        updateContextBar();
+      }
+
+      function updateContextBar() {
+        const board = getActiveBoard();
+        if (!board || !state.selectedIds.size) {
+          dom.contextBar.classList.remove("visible");
+          return;
+        }
+        const selected = board.items.filter((i) => state.selectedIds.has(i.id));
+        if (!selected.length) {
+          dom.contextBar.classList.remove("visible");
+          return;
+        }
+
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const it of selected) {
+          const b = getRotatedBounds(it);
+          minX = Math.min(minX, b.minX);
+          minY = Math.min(minY, b.minY);
+          maxX = Math.max(maxX, b.maxX);
+          maxY = Math.max(maxY, b.maxY);
+        }
+
+        const tl = worldToScreen(minX, minY);
+        const br = worldToScreen(maxX, maxY);
+
+        dom.contextBar.classList.add("visible");
+        const barW = dom.contextBar.offsetWidth || 320;
+        const barH = dom.contextBar.offsetHeight || 42;
+
+        const centerX = clamp((tl.x + br.x) / 2, barW / 2 + 12, window.innerWidth - barW / 2 - 12);
+        let topY = tl.y - barH - 18;
+        if (topY < 62) {
+          topY = Math.min(br.y + 16, window.innerHeight - barH - 72);
+        }
+        topY = clamp(topY, 62, window.innerHeight - barH - 72);
+
+        dom.contextBar.style.left = `${centerX}px`;
+        dom.contextBar.style.top = `${topY}px`;
+
+        const avgOpacity = Math.round(
+          (selected.reduce((acc, i) => acc + (i.opacity ?? 1), 0) / selected.length) * 100
+        );
+        dom.ctxOpacity.value = String(avgOpacity);
+        dom.ctxGrayscale.classList.toggle("active", selected.every((i) => Boolean(i.grayscale)));
+        dom.ctxLock.classList.toggle("active", selected.every((i) => Boolean(i.locked)));
+      }
+
+      /* ==========================================================================
+         ADDING IMAGES, NOTES & AUTO-PACK GRID
+         ========================================================================== */
+      function fileToDataURL(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function addImageFiles(fileList, screenPos = null) {
+        const board = getActiveBoard();
+        if (!board) return;
+        const files = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
+        if (!files.length) return;
+
+        const anchorScreen = screenPos || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+        const anchorWorld = screenToWorld(anchorScreen.x, anchorScreen.y);
+
+        pushHistory();
+        state.selectedIds.clear();
+
+        let addedCount = 0;
+        for (let idx = 0; idx < files.length; idx++) {
+          try {
+            const dataUrl = await fileToDataURL(files[idx]);
+            const img = await loadImageElement(dataUrl);
+            const natW = img.naturalWidth || 300;
+            const natH = img.naturalHeight || 300;
+            const ratio = Math.min(1, 480 / Math.max(natW, natH));
+            const w = Math.max(48, Math.round(natW * ratio));
+            const h = Math.max(48, Math.round(natH * ratio));
+            const offset = idx * 28;
+
+            const item = {
+              id: uid(),
+              type: "image",
+              src: dataUrl,
+              natW,
+              natH,
+              x: Math.round(anchorWorld.x - w / 2 + offset),
+              y: Math.round(anchorWorld.y - h / 2 + offset),
+              w,
+              h,
+              rotation: 0,
+              flipH: false,
+              flipV: false,
+              grayscale: false,
+              opacity: 1,
+              locked: false,
+              z: state.zCounter++,
+            };
+            board.items.push(item);
+            dom.world.appendChild(createItemDOM(item));
+            state.selectedIds.add(item.id);
+            addedCount++;
+          } catch (err) {
+            console.error("Failed to import image:", err);
+          }
+        }
+
+        if (addedCount > 0) {
+          dom.emptyState.classList.add("hidden");
+          updateSelectionClasses();
+          scheduleSave(board);
+          showToast(addedCount === 1 ? "Added image" : `Added ${addedCount} images`);
+        }
+      }
+
+      function addTextNote(screenPos = null) {
+        const board = getActiveBoard();
+        if (!board) return;
+        const anchor = screenPos || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+        const pos = screenToWorld(anchor.x, anchor.y);
+
+        pushHistory();
+        const item = {
+          id: uid(),
+          type: "note",
+          text: "",
+          x: Math.round(pos.x - 120),
+          y: Math.round(pos.y - 70),
+          w: 240,
+          h: 140,
+          rotation: 0,
+          flipH: false,
+          flipV: false,
+          grayscale: false,
+          opacity: 1,
+          locked: false,
+          z: state.zCounter++,
+        };
+        board.items.push(item);
+        const el = createItemDOM(item);
+        dom.world.appendChild(el);
+        state.selectedIds.clear();
+        state.selectedIds.add(item.id);
+        dom.emptyState.classList.add("hidden");
+        updateSelectionClasses();
+        scheduleSave(board);
+
+        el.classList.add("is-editing");
+        const ta = el.querySelector(".note-editor");
+        if (ta) setTimeout(() => ta.focus(), 10);
+      }
+
+      function autoPackItems() {
+        const board = getActiveBoard();
+        if (!board || !board.items.length) return;
+
+        // Pack selected items if 2+ are selected, otherwise pack all unlocked items
+        const selectedUnlocked = board.items.filter((i) => state.selectedIds.has(i.id) && !i.locked);
+        const targets =
+          selectedUnlocked.length >= 2
+            ? selectedUnlocked
+            : board.items.filter((i) => !i.locked);
+
+        if (!targets.length) {
+          showToast("No unlocked items to pack");
+          return;
+        }
+
+        pushHistory();
+
+        const gap = 20;
+        const totalArea = targets.reduce((sum, it) => sum + it.w * it.h, 0);
+        const maxItemW = Math.max(...targets.map((it) => it.w));
+        const targetRowWidth = Math.max(maxItemW, Math.sqrt(totalArea * 1.35));
+
+        // Sort taller items first for tidy horizontal rows
+        const sorted = [...targets].sort((a, b) => b.h - a.h);
+        const rows = [];
+        let curRow = [];
+        let curW = 0;
+
+        for (const it of sorted) {
+          if (curRow.length && curW + gap + it.w > targetRowWidth) {
+            rows.push(curRow);
+            curRow = [it];
+            curW = it.w;
+          } else {
+            curW += (curRow.length ? gap : 0) + it.w;
+            curRow.push(it);
+          }
+        }
+        if (curRow.length) rows.push(curRow);
+
+        // Compute original center so packing stays anchored in place
+        let origMinX = Infinity, origMinY = Infinity, origMaxX = -Infinity, origMaxY = -Infinity;
+        for (const it of targets) {
+          origMinX = Math.min(origMinX, it.x);
+          origMinY = Math.min(origMinY, it.y);
+          origMaxX = Math.max(origMaxX, it.x + it.w);
+          origMaxY = Math.max(origMaxY, it.y + it.h);
+        }
+        const origCx = (origMinX + origMaxX) / 2;
+        const origCy = (origMinY + origMaxY) / 2;
+
+        // Lay out rows starting at (0, 0)
+        const placements = [];
+        let cursorY = 0;
+        let maxRowW = 0;
+        for (const row of rows) {
+          let cursorX = 0;
+          const rowH = Math.max(...row.map((it) => it.h));
+          for (const it of row) {
+            placements.push({ item: it, x: cursorX, y: cursorY + Math.round((rowH - it.h) / 2) });
+            cursorX += it.w + gap;
+          }
+          maxRowW = Math.max(maxRowW, cursorX - gap);
+          cursorY += rowH + gap;
+        }
+        const totalH = Math.max(0, cursorY - gap);
+        const offsetX = Math.round(origCx - maxRowW / 2);
+        const offsetY = Math.round(origCy - totalH / 2);
+
+        for (const p of placements) {
+          p.item.x = p.x + offsetX;
+          p.item.y = p.y + offsetY;
+          p.item.rotation = 0;
+          const el = getItemElement(p.item.id);
+          if (el) syncItemDOM(el, p.item);
+        }
+
+        updateContextBar();
+        scheduleSave(board);
+        if (selectedUnlocked.length < 2) fitItemsToScreen();
+        showToast(`Packed ${targets.length} item${targets.length === 1 ? "" : "s"}`);
+      }
+
+      /* ==========================================================================
+         COPY FROM BOARD, CUT, DUPLICATE, SMART PASTE & SAVE PNG
+         ========================================================================== */
+      function loadImageElement(src) {
+        return new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = src;
+        });
+      }
+
+      function getRotatedBounds(item) {
+        const cx = item.x + item.w / 2;
+        const cy = item.y + item.h / 2;
+        const rad = ((item.rotation || 0) * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        const hw = item.w / 2;
+        const hh = item.h / 2;
+        const corners = [
+          [-hw, -hh],
+          [hw, -hh],
+          [hw, hh],
+          [-hw, hh],
+        ];
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const [dx, dy] of corners) {
+          const rx = cx + dx * cos - dy * sin;
+          const ry = cy + dx * sin + dy * cos;
+          minX = Math.min(minX, rx);
+          minY = Math.min(minY, ry);
+          maxX = Math.max(maxX, rx);
+          maxY = Math.max(maxY, ry);
+        }
+        return { minX, minY, maxX, maxY };
+      }
+
+      function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight) {
+        const paragraphs = (text || "").split("\n");
+        let curY = y;
+        for (const para of paragraphs) {
+          const words = para.split(" ");
+          let line = "";
+          for (const word of words) {
+            const test = line ? line + " " + word : word;
+            if (ctx.measureText(test).width > maxWidth && line) {
+              ctx.fillText(line, x, curY);
+              line = word;
+              curY += lineHeight;
+            } else {
+              line = test;
+            }
+          }
+          ctx.fillText(line, x, curY);
+          curY += lineHeight;
+        }
+      }
+
+      async function renderSelectionToBlob(items, { originalOnly = false } = {}) {
+        if (!items.length) return null;
+
+        // Single image: render at full natural resolution
+        if (items.length === 1 && items[0].type === "image") {
+          const item = items[0];
+          const img = await loadImageElement(item.src);
+          const w = img.naturalWidth || item.w;
+          const h = img.naturalHeight || item.h;
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+
+          ctx.save();
+          ctx.translate(w / 2, h / 2);
+          if (!originalOnly) {
+            ctx.scale(item.flipH ? -1 : 1, item.flipV ? -1 : 1);
+            if (item.grayscale) ctx.filter = "grayscale(100%)";
+          }
+          ctx.drawImage(img, -w / 2, -h / 2, w, h);
+          ctx.restore();
+
+          return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+        }
+
+        // Multiple items (or single note rendered as PNG): compute exact rotated bounding box
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const it of items) {
+          const b = getRotatedBounds(it);
+          minX = Math.min(minX, b.minX);
+          minY = Math.min(minY, b.minY);
+          maxX = Math.max(maxX, b.maxX);
+          maxY = Math.max(maxY, b.maxY);
+        }
+
+        const rawW = Math.max(1, Math.ceil(maxX - minX));
+        const rawH = Math.max(1, Math.ceil(maxY - minY));
+        const maxEdge = 4096;
+        const scale = Math.min(2, maxEdge / Math.max(rawW, rawH));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(rawW * scale));
+        canvas.height = Math.max(1, Math.round(rawH * scale));
+        const ctx = canvas.getContext("2d");
+        ctx.scale(scale, scale);
+
+        const sorted = [...items].sort((a, b) => (a.z || 1) - (b.z || 1));
+        const isDark = state.theme === "dark";
+
+        for (const it of sorted) {
+          ctx.save();
+          const cx = it.x + it.w / 2 - minX;
+          const cy = it.y + it.h / 2 - minY;
+          ctx.translate(cx, cy);
+          ctx.rotate(((it.rotation || 0) * Math.PI) / 180);
+          ctx.scale(it.flipH ? -1 : 1, it.flipV ? -1 : 1);
+          ctx.globalAlpha = it.opacity ?? 1;
+          if (it.grayscale) ctx.filter = "grayscale(100%)";
+
+          if (it.type === "image") {
+            try {
+              const img = await loadImageElement(it.src);
+              ctx.drawImage(img, -it.w / 2, -it.h / 2, it.w, it.h);
+            } catch (e) {
+              console.error("Failed to draw image to export canvas:", e);
+            }
+          } else if (it.type === "note") {
+            const x = -it.w / 2;
+            const y = -it.h / 2;
+            ctx.fillStyle = isDark ? "rgba(32, 32, 36, 0.96)" : "rgba(250, 250, 252, 0.96)";
+            ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.12)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(x, y, it.w, it.h, 10);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = isDark ? "#f4f4f6" : "#141416";
+            ctx.font = '14px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+            ctx.textBaseline = "top";
+            drawWrappedText(ctx, it.text || "", x + 16, y + 14, Math.max(20, it.w - 32), 21);
+          }
+          ctx.restore();
+        }
+
+        return new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      }
+
+      function pulseCopiedItems(items) {
+        for (const it of items) {
+          const el = getItemElement(it.id);
+          if (!el) continue;
+          el.classList.remove("copy-pulse");
+          void el.offsetWidth;
+          el.classList.add("copy-pulse");
+        }
+      }
+
+      async function copySelection({ originalOnly = false } = {}) {
+        const board = getActiveBoard();
+        if (!board || !state.selectedIds.size) return false;
+        const selected = board.items.filter((i) => state.selectedIds.has(i.id));
+        if (!selected.length) return false;
+
+        // Always populate internal board clipboard
+        state.internalClipboard = {
+          items: cloneItems(selected),
+          sourceBoardId: board.id,
+          blobSize: null,
+          text: null,
+          pasteCount: 0,
+        };
+        pulseCopiedItems(selected);
+
+        // Single text note: copy text to system clipboard
+        if (selected.length === 1 && selected[0].type === "note") {
+          const noteText = selected[0].text || "";
+          state.internalClipboard.text = noteText;
+          try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              await navigator.clipboard.writeText(noteText);
+            } else {
+              const ta = document.createElement("textarea");
+              ta.value = noteText;
+              ta.style.position = "fixed";
+              ta.style.opacity = "0";
+              document.body.appendChild(ta);
+              ta.select();
+              document.execCommand("copy");
+              ta.remove();
+            }
+            showToast("Copied note text to clipboard");
+          } catch {
+            showToast("Copied note to board clipboard");
+          }
+          return true;
+        }
+
+        // Single image or multi-item composite PNG
+        try {
+          const blob = await renderSelectionToBlob(selected, { originalOnly });
+          if (blob) {
+            state.internalClipboard.blobSize = blob.size;
+            if (navigator.clipboard && window.ClipboardItem) {
+              await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+              if (selected.length === 1) {
+                showToast(originalOnly ? "Copied original image to clipboard" : "Copied image to clipboard");
+              } else {
+                showToast(`Copied ${selected.length} items as PNG to clipboard`);
+              }
+              return true;
+            }
+          }
+          showToast("Copied to board clipboard (use Save PNG for external apps)");
+        } catch (err) {
+          console.warn("System clipboard write blocked (likely file:// context):", err);
+          showToast("Copied to board clipboard (use Save PNG for external apps)");
+        }
+        return true;
+      }
+
+      async function cutSelection() {
+        const ok = await copySelection();
+        if (ok) deleteSelected();
+      }
+
+      function duplicateSelection() {
+        const board = getActiveBoard();
+        if (!board || !state.selectedIds.size) return;
+        const selected = board.items.filter((i) => state.selectedIds.has(i.id));
+        if (!selected.length) return;
+
+        pushHistory();
+        state.selectedIds.clear();
+        for (const it of selected) {
+          const copy = {
+            ...it,
+            id: uid(),
+            x: it.x + 24,
+            y: it.y + 24,
+            locked: false,
+            z: state.zCounter++,
+          };
+          board.items.push(copy);
+          dom.world.appendChild(createItemDOM(copy));
+          state.selectedIds.add(copy.id);
+        }
+        updateSelectionClasses();
+        scheduleSave(board);
+        showToast(selected.length === 1 ? "Duplicated item" : `Duplicated ${selected.length} items`);
+      }
+
+      function pasteInternalClipboard() {
+        const board = getActiveBoard();
+        const clip = state.internalClipboard;
+        if (!board || !clip || !clip.items.length) return false;
+
+        pushHistory();
+        clip.pasteCount += 1;
+        state.selectedIds.clear();
+
+        const isSameBoard = clip.sourceBoardId === board.id;
+        let dx = 24 * clip.pasteCount;
+        let dy = 24 * clip.pasteCount;
+
+        if (!isSameBoard) {
+          // Center pasted items in current viewport
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (const it of clip.items) {
+            minX = Math.min(minX, it.x);
+            minY = Math.min(minY, it.y);
+            maxX = Math.max(maxX, it.x + it.w);
+            maxY = Math.max(maxY, it.y + it.h);
+          }
+          const clipCx = (minX + maxX) / 2;
+          const clipCy = (minY + maxY) / 2;
+          const viewCenter = screenToWorld(window.innerWidth / 2, window.innerHeight / 2);
+          dx = Math.round(viewCenter.x - clipCx);
+          dy = Math.round(viewCenter.y - clipCy);
+        }
+
+        for (const it of clip.items) {
+          const copy = {
+            ...it,
+            id: uid(),
+            x: Math.round(it.x + dx),
+            y: Math.round(it.y + dy),
+            locked: false,
+            z: state.zCounter++,
+          };
+          board.items.push(copy);
+          dom.world.appendChild(createItemDOM(copy));
+          state.selectedIds.add(copy.id);
+        }
+
+        dom.emptyState.classList.toggle("hidden", board.items.length > 0);
+        updateSelectionClasses();
+        scheduleSave(board);
+        showToast(clip.items.length === 1 ? "Pasted item" : `Pasted ${clip.items.length} items`);
+        return true;
+      }
+
+      async function saveSelectionAsPng() {
+        const board = getActiveBoard();
+        if (!board || !state.selectedIds.size) return;
+        const selected = board.items.filter((i) => state.selectedIds.has(i.id));
+        if (!selected.length) return;
+
+        const blob = await renderSelectionToBlob(selected);
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${sanitizeFilename(board.name)}-selection.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast("Saved PNG");
+      }
+
+      /* ==========================================================================
+         RIGHT-CLICK CONTEXT MENU
+         ========================================================================== */
+      function openCanvasContextMenu(clientX, clientY, targetItem) {
+        closeAllDropdowns();
+        const board = getActiveBoard();
+        if (!board) return;
+
+        const menu = dom.canvasContextMenu;
+        menu.innerHTML = "";
+
+        const addBtn = (label, shortcut, onClick) => {
+          const btn = document.createElement("button");
+          btn.className = "dropdown-item";
+          btn.innerHTML = `<span class="dropdown-item-left">${label}</span>${shortcut ? `<span class="ctx-shortcut">${shortcut}</span>` : ""}`;
+          btn.onclick = () => {
+            closeAllDropdowns();
+            onClick();
+          };
+          menu.appendChild(btn);
+        };
+        const addSep = () => {
+          const sep = document.createElement("div");
+          sep.className = "dropdown-sep";
+          menu.appendChild(sep);
+        };
+
+        if (targetItem) {
+          if (!state.selectedIds.has(targetItem.id)) {
+            state.selectedIds.clear();
+            state.selectedIds.add(targetItem.id);
+            updateSelectionClasses();
+          }
+          const selected = board.items.filter((i) => state.selectedIds.has(i.id));
+          const isSingleImage = selected.length === 1 && selected[0].type === "image";
+
+          addBtn("Copy", "Ctrl+C", () => copySelection());
+          if (isSingleImage) {
+            addBtn("Copy Original Image", "", () => copySelection({ originalOnly: true }));
+          }
+          addBtn("Cut", "Ctrl+X", () => cutSelection());
+          addBtn("Duplicate", "Ctrl+D", () => duplicateSelection());
+          addBtn("Save Selection as PNG", "", () => saveSelectionAsPng());
+          addSep();
+          addBtn("Flip Horizontal", "", () => mutateSelected((i) => { if (!i.locked) i.flipH = !i.flipH; }));
+          addBtn("Flip Vertical", "", () => mutateSelected((i) => { if (!i.locked) i.flipV = !i.flipV; }));
+          addBtn("Toggle Grayscale", "", () => {
+            const next = !selected.every((i) => i.grayscale);
+            mutateSelected((i) => { i.grayscale = next; });
+          });
+          addBtn(selected.every((i) => i.locked) ? "Unlock" : "Lock", "", () => {
+            const next = !selected.every((i) => i.locked);
+            mutateSelected((i) => { i.locked = next; });
+          });
+          addBtn("Bring to Front", "", () => mutateSelected((i) => { i.z = state.zCounter++; }));
+          addBtn("Send to Back", "", () => {
+            const minZ = Math.min(...board.items.map((i) => i.z || 1));
+            mutateSelected((i) => { i.z = Math.max(0, minZ - 1); });
+          });
+          addSep();
+          addBtn("Delete", "Del", () => deleteSelected());
+        } else {
+          addBtn("Paste", "Ctrl+V", () => {
+            if (!pasteInternalClipboard()) showToast("Use Ctrl+V to paste from system clipboard");
+          });
+          addBtn("Add Note", "T", () => addTextNote({ x: clientX, y: clientY }));
+          addBtn("Import Image", "", () => dom.fileImageInput.click());
+          addSep();
+          addBtn("Fit All", "F", () => fitItemsToScreen());
+          addBtn("Auto-Pack Grid", "", () => autoPackItems());
+        }
+
+        menu.classList.add("open");
+        const rect = menu.getBoundingClientRect();
+        const left = clamp(clientX, 10, window.innerWidth - rect.width - 10);
+        const top = clamp(clientY, 10, window.innerHeight - rect.height - 10);
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+        menu.style.right = "auto";
+      }
+
+      /* ==========================================================================
+         POINTER INTERACTIONS (PAN, SELECT, MARQUEE, DRAG, RESIZE, ROTATE)
+         ========================================================================== */
+      let interaction = null;
+
+      dom.viewport.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      dom.viewport.addEventListener("pointerdown", (e) => {
+        closeAllDropdowns();
+        const board = getActiveBoard();
+        if (!board) return;
+
+        // Ignore if clicking inside an editing textarea
+        if (e.target.classList.contains("note-editor") && e.target.closest(".is-editing")) {
+          return;
+        }
+
+        // Panning: Middle click, Right click (drag > 4px), Space + Left click, or Pan tool
+        const isPanTrigger =
+          e.button === 1 ||
+          e.button === 2 ||
+          (e.button === 0 && (state.tool === "pan" || state.spacePressed));
+
+        if (isPanTrigger) {
+          e.preventDefault();
+          const itemEl = e.target.closest(".canvas-item");
+          const targetItem = itemEl ? board.items.find((i) => i.id === itemEl.dataset.id) : null;
+          interaction = {
+            type: "pan",
+            button: e.button,
+            moved: false,
+            targetItem,
+            startX: e.clientX,
+            startY: e.clientY,
+            origTx: board.viewport.tx,
+            origTy: board.viewport.ty,
+          };
+          if (e.button !== 2) dom.viewport.classList.add("is-panning");
+          dom.viewport.setPointerCapture(e.pointerId);
+          return;
+        }
+
+        if (e.button !== 0) return;
+
+        // Check if clicking a handle (resize or rotate)
+        const handleEl = e.target.closest(".handle");
+        if (handleEl) {
+          e.stopPropagation();
+          const itemEl = handleEl.closest(".canvas-item");
+          const item = board.items.find((i) => i.id === itemEl.dataset.id);
+          if (!item || item.locked) return;
+
+          pushHistory();
+          const handleType = handleEl.dataset.handle;
+          const worldStart = screenToWorld(e.clientX, e.clientY);
+
+          if (handleType === "rot") {
+            const cx = item.x + item.w / 2;
+            const cy = item.y + item.h / 2;
+            interaction = {
+              type: "rotate",
+              item,
+              cx,
+              cy,
+            };
+          } else {
+            interaction = {
+              type: "resize",
+              item,
+              handle: handleType,
+              startWorld: worldStart,
+              origX: item.x,
+              origY: item.y,
+              origW: item.w,
+              origH: item.h,
+              aspect: item.w / Math.max(1, item.h),
+            };
+          }
+          dom.viewport.setPointerCapture(e.pointerId);
+          return;
+        }
+
+        // Check if clicking an item
+        const itemEl = e.target.closest(".canvas-item");
+        if (itemEl) {
+          const id = itemEl.dataset.id;
+          if (e.shiftKey) {
+            if (state.selectedIds.has(id)) state.selectedIds.delete(id);
+            else state.selectedIds.add(id);
+          } else if (!state.selectedIds.has(id)) {
+            state.selectedIds.clear();
+            state.selectedIds.add(id);
+          }
+          updateSelectionClasses();
+
+          const movable = board.items.filter((i) => state.selectedIds.has(i.id) && !i.locked);
+          if (movable.length) {
+            const startWorld = screenToWorld(e.clientX, e.clientY);
+            interaction = {
+              type: "drag",
+              startWorld,
+              moved: false,
+              items: movable.map((i) => ({ item: i, origX: i.x, origY: i.y })),
+            };
+            dom.viewport.setPointerCapture(e.pointerId);
+          }
+          return;
+        }
+
+        // Clicking empty canvas: start marquee selection
+        if (!e.shiftKey) {
+          state.selectedIds.clear();
+          updateSelectionClasses();
+        }
+        interaction = {
+          type: "marquee",
+          startX: e.clientX,
+          startY: e.clientY,
+          additive: e.shiftKey,
+          initialSelection: new Set(state.selectedIds),
+        };
+        dom.marquee.style.display = "block";
+        dom.marquee.style.left = `${e.clientX}px`;
+        dom.marquee.style.top = `${e.clientY}px`;
+        dom.marquee.style.width = "0px";
+        dom.marquee.style.height = "0px";
+        dom.viewport.setPointerCapture(e.pointerId);
+      });
+
+      dom.viewport.addEventListener("pointermove", (e) => {
+        state.cursor.x = e.clientX;
+        state.cursor.y = e.clientY;
+        if (!interaction) return;
+
+        const board = getActiveBoard();
+        if (!board) return;
+
+        if (interaction.type === "pan") {
+          const dx = e.clientX - interaction.startX;
+          const dy = e.clientY - interaction.startY;
+          if (!interaction.moved && Math.hypot(dx, dy) > 4) {
+            interaction.moved = true;
+            dom.viewport.classList.add("is-panning");
+          }
+          if (interaction.moved || interaction.button !== 2) {
+            board.viewport.tx = interaction.origTx + dx;
+            board.viewport.ty = interaction.origTy + dy;
+            applyViewport();
+          }
+        } else if (interaction.type === "drag") {
+          const cur = screenToWorld(e.clientX, e.clientY);
+          const dx = cur.x - interaction.startWorld.x;
+          const dy = cur.y - interaction.startWorld.y;
+          if (!interaction.moved && (Math.abs(dx) > 1 || Math.abs(dy) > 1)) {
+            pushHistory();
+            interaction.moved = true;
+          }
+          if (interaction.moved) {
+            for (const entry of interaction.items) {
+              entry.item.x = Math.round(entry.origX + dx);
+              entry.item.y = Math.round(entry.origY + dy);
+              const el = getItemElement(entry.item.id);
+              if (el) syncItemDOM(el, entry.item);
+            }
+            updateContextBar();
+          }
+        } else if (interaction.type === "resize") {
+          const cur = screenToWorld(e.clientX, e.clientY);
+          const { item, handle, startWorld, origX, origY, origW, origH, aspect } = interaction;
+          const rad = -((item.rotation || 0) * Math.PI) / 180;
+          const rawDx = cur.x - startWorld.x;
+          const rawDy = cur.y - startWorld.y;
+          const dx = rawDx * Math.cos(rad) - rawDy * Math.sin(rad);
+          const dy = rawDx * Math.sin(rad) + rawDy * Math.cos(rad);
+
+          let newW = origW;
+          let newH = origH;
+          if (handle.includes("e")) newW = Math.max(40, origW + dx);
+          if (handle.includes("w")) newW = Math.max(40, origW - dx);
+          if (handle.includes("s")) newH = Math.max(40, origH + dy);
+          if (handle.includes("n")) newH = Math.max(40, origH - dy);
+
+          // Maintain aspect ratio for images (unless Shift is held to free-resize)
+          if (item.type === "image" && !e.shiftKey) {
+            if (Math.abs(dx) > Math.abs(dy)) {
+              newH = newW / aspect;
+            } else {
+              newW = newH * aspect;
+            }
+          }
+
+          let newX = origX;
+          let newY = origY;
+          if (handle.includes("w")) newX = origX + (origW - newW);
+          if (handle.includes("n")) newY = origY + (origH - newH);
+
+          item.x = Math.round(newX);
+          item.y = Math.round(newY);
+          item.w = Math.round(newW);
+          item.h = Math.round(newH);
+
+          const el = getItemElement(item.id);
+          if (el) syncItemDOM(el, item);
+          updateContextBar();
+        } else if (interaction.type === "rotate") {
+          const cur = screenToWorld(e.clientX, e.clientY);
+          let deg = (Math.atan2(cur.y - interaction.cy, cur.x - interaction.cx) * 180) / Math.PI + 90;
+          if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+          interaction.item.rotation = Math.round(deg);
+          const el = getItemElement(interaction.item.id);
+          if (el) syncItemDOM(el, interaction.item);
+        } else if (interaction.type === "marquee") {
+          const x1 = Math.min(interaction.startX, e.clientX);
+          const y1 = Math.min(interaction.startY, e.clientY);
+          const x2 = Math.max(interaction.startX, e.clientX);
+          const y2 = Math.max(interaction.startY, e.clientY);
+
+          dom.marquee.style.left = `${x1}px`;
+          dom.marquee.style.top = `${y1}px`;
+          dom.marquee.style.width = `${x2 - x1}px`;
+          dom.marquee.style.height = `${y2 - y1}px`;
+
+          const w1 = screenToWorld(x1, y1);
+          const w2 = screenToWorld(x2, y2);
+
+          state.selectedIds = interaction.additive ? new Set(interaction.initialSelection) : new Set();
+          for (const it of board.items) {
+            const intersects =
+              it.x < w2.x && it.x + it.w > w1.x && it.y < w2.y && it.y + it.h > w1.y;
+            if (intersects) state.selectedIds.add(it.id);
+          }
+          updateSelectionClasses();
+        }
+      });
+
+      dom.viewport.addEventListener("pointerup", (e) => {
+        if (!interaction) return;
+        dom.viewport.classList.remove("is-panning");
+        dom.marquee.style.display = "none";
+
+        // Clean right-click without dragging opens context menu
+        if (interaction.type === "pan" && interaction.button === 2 && !interaction.moved) {
+          const targetItem = interaction.targetItem;
+          interaction = null;
+          openCanvasContextMenu(e.clientX, e.clientY, targetItem);
+          return;
+        }
+
+        if (interaction.type !== "marquee") {
+          scheduleSave();
+        }
+        interaction = null;
+      });
+
+      // Smooth Scroll-Wheel Zoom toward mouse cursor
+      dom.viewport.addEventListener(
+        "wheel",
+        (e) => {
+          e.preventDefault();
+          const board = getActiveBoard();
+          if (!board) return;
+          const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+          zoomAtPoint(board.viewport.zoom * factor, e.clientX, e.clientY);
+        },
+        { passive: false }
+      );
+
+      /* ==========================================================================
+         CLIPBOARD PASTE & DRAG-AND-DROP
+         ========================================================================== */
+      window.addEventListener("paste", (e) => {
+        if (isTyping()) return;
+        const items = e.clipboardData?.items;
+        const clip = state.internalClipboard;
+
+        if (items && items.length) {
+          const imageFiles = [];
+          for (const item of items) {
+            if (item.type.startsWith("image/")) {
+              const f = item.getAsFile();
+              if (f) imageFiles.push(f);
+            }
+          }
+
+          // Smart Paste: if clipboard image matches our last internal copy, paste full editable board items
+          if (imageFiles.length === 1 && clip && clip.blobSize && imageFiles[0].size === clip.blobSize) {
+            e.preventDefault();
+            pasteInternalClipboard();
+            return;
+          }
+
+          if (imageFiles.length) {
+            e.preventDefault();
+            addImageFiles(imageFiles, state.cursor);
+            return;
+          }
+
+          const pastedText = e.clipboardData.getData("text/plain");
+          if (pastedText) {
+            if (clip && clip.text !== null && pastedText === clip.text) {
+              e.preventDefault();
+              pasteInternalClipboard();
+              return;
+            }
+            // External text pasted onto canvas creates a floating note
+            e.preventDefault();
+            const board = getActiveBoard();
+            if (board) {
+              pushHistory();
+              const pos = screenToWorld(state.cursor.x, state.cursor.y);
+              const item = {
+                id: uid(),
+                type: "note",
+                text: pastedText,
+                x: Math.round(pos.x - 120),
+                y: Math.round(pos.y - 70),
+                w: 240,
+                h: 140,
+                rotation: 0,
+                flipH: false,
+                flipV: false,
+                grayscale: false,
+                opacity: 1,
+                locked: false,
+                z: state.zCounter++,
+              };
+              board.items.push(item);
+              dom.world.appendChild(createItemDOM(item));
+              state.selectedIds.clear();
+              state.selectedIds.add(item.id);
+              dom.emptyState.classList.add("hidden");
+              updateSelectionClasses();
+              scheduleSave(board);
+              showToast("Pasted text note");
+            }
+            return;
+          }
+        }
+
+        // Fallback to internal board clipboard if system clipboard is empty
+        if (clip && clip.items.length) {
+          e.preventDefault();
+          pasteInternalClipboard();
+        }
+      });
+
+      let dragDepth = 0;
+      window.addEventListener("dragenter", (e) => {
+        e.preventDefault();
+        dragDepth++;
+        dom.dropOverlay.classList.add("active");
+      });
+
+      window.addEventListener("dragover", (e) => {
+        e.preventDefault();
+      });
+
+      window.addEventListener("dragleave", (e) => {
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) dom.dropOverlay.classList.remove("active");
+      });
+
+      window.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        dom.dropOverlay.classList.remove("active");
+
+        const files = Array.from(e.dataTransfer?.files || []);
+        if (!files.length) return;
+
+        const refFiles = files.filter((f) => f.name.toLowerCase().endsWith(".ref"));
+        const imgFiles = files.filter((f) => f.type.startsWith("image/"));
+
+        for (const rf of refFiles) {
+          await importRefFile(rf);
+        }
+        if (imgFiles.length) {
+          await addImageFiles(imgFiles, { x: e.clientX, y: e.clientY });
+        }
+      });
+
+      /* ==========================================================================
+         .REF FILE EXPORT & IMPORT
+         ========================================================================== */
+      function downloadJSON(data, filename) {
+        const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function sanitizeFilename(name) {
+        return (name || "board").replace(/[^a-z0-9_\-\s]/gi, "").trim().replace(/\s+/g, "-").toLowerCase() || "board";
+      }
+
+      function exportActiveBoard() {
+        const board = getActiveBoard();
+        if (!board) return;
+        const payload = {
+          format: "pureboard-ref",
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          boards: [board],
+        };
+        downloadJSON(payload, `${sanitizeFilename(board.name)}.ref`);
+        showToast(`Exported ${board.name}.ref`);
+      }
+
+      function exportAllBoards() {
+        const payload = {
+          format: "pureboard-ref",
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          boards: state.boards,
+        };
+        downloadJSON(payload, `pureboard-all-boards.ref`);
+        showToast(`Exported ${state.boards.length} boards`);
+      }
+
+      async function importRefFile(file) {
+        try {
+          const text = await file.text();
+          const data = JSON.parse(text);
+          const incoming = Array.isArray(data.boards) ? data.boards : data.items ? [data] : [];
+          if (!incoming.length) {
+            showToast("Invalid .ref file");
+            return;
+          }
+
+          let lastImportedId = null;
+          for (const b of incoming) {
+            const newBoard = {
+              id: uid(),
+              name: b.name ? `${b.name}` : "Imported Board",
+              createdAt: Date.now(),
+              updatedAt: Date.now(),
+              viewport: b.viewport || { tx: window.innerWidth / 2, ty: window.innerHeight / 2, zoom: 1 },
+              items: Array.isArray(b.items) ? b.items.map((it) => ({ ...it, id: uid() })) : [],
+            };
+            state.boards.push(newBoard);
+            await dbPut("boards", newBoard);
+            lastImportedId = newBoard.id;
+          }
+
+          if (lastImportedId) {
+            switchBoard(lastImportedId);
+            showToast(incoming.length === 1 ? "Imported .ref board" : `Imported ${incoming.length} boards`);
+          }
+        } catch (err) {
+          console.error(err);
+          showToast("Failed to read .ref file");
+        }
+      }
+
+      /* ==========================================================================
+         BOARD MANAGEMENT
+         ========================================================================== */
+      function renderBoardMenu() {
+        dom.boardList.innerHTML = "";
+        for (const b of state.boards) {
+          const btn = document.createElement("button");
+          btn.className = "dropdown-item" + (b.id === state.activeBoardId ? " is-active" : "");
+          btn.innerHTML = `
+            <span class="dropdown-item-left">
+              <span class="dropdown-item-name"></span>
+            </span>
+            <span class="board-count">${b.items.length}</span>
+          `;
+          btn.querySelector(".dropdown-item-name").textContent = b.name;
+          btn.onclick = () => {
+            switchBoard(b.id);
+            closeAllDropdowns();
+          };
+          dom.boardList.appendChild(btn);
+        }
+      }
+
+      function switchBoard(id) {
+        const board = state.boards.find((b) => b.id === id);
+        if (!board) return;
+        state.activeBoardId = board.id;
+        state.selectedIds.clear();
+        dom.boardNameDisplay.textContent = board.name;
+        saveMeta("activeBoardId", board.id);
+        renderAllItems();
+        applyViewport();
+        updateUndoRedoButtons();
+      }
+
+      async function createNewBoard() {
+        closeAllDropdowns();
+        const name = await showDialog({
+          title: "New Board",
+          inputValue: `Board ${state.boards.length + 1}`,
+          confirmText: "Create",
+        });
+        if (!name) return;
+        const board = createDefaultBoard(name);
+        state.boards.push(board);
+        await dbPut("boards", board);
+        switchBoard(board.id);
+        showToast(`Created "${name}"`);
+      }
+
+      async function renameActiveBoard() {
+        closeAllDropdowns();
+        const board = getActiveBoard();
+        if (!board) return;
+        const name = await showDialog({
+          title: "Rename Board",
+          inputValue: board.name,
+          confirmText: "Save",
+        });
+        if (!name) return;
+        board.name = name;
+        dom.boardNameDisplay.textContent = name;
+        scheduleSave(board);
+        showToast("Board renamed");
+      }
+
+      async function deleteActiveBoard() {
+        closeAllDropdowns();
+        const board = getActiveBoard();
+        if (!board) return;
+        const confirmed = await showDialog({
+          title: "Delete Board",
+          message: `Delete "${board.name}" and all ${board.items.length} items inside it? This cannot be undone.`,
+          confirmText: "Delete",
+        });
+        if (!confirmed) return;
+
+        await dbDelete("boards", board.id);
+        state.boards = state.boards.filter((b) => b.id !== board.id);
+        if (!state.boards.length) {
+          const fresh = createDefaultBoard("Untitled Board");
+          state.boards.push(fresh);
+          await dbPut("boards", fresh);
+        }
+        switchBoard(state.boards[0].id);
+        showToast("Board deleted");
+      }
+
+      async function duplicateActiveBoard() {
+        closeAllDropdowns();
+        const board = getActiveBoard();
+        if (!board) return;
+        const copy = {
+          id: uid(),
+          name: `${board.name} (Copy)`,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          viewport: { ...board.viewport },
+          items: board.items.map((it) => ({ ...it, id: uid() })),
+        };
+        state.boards.push(copy);
+        await dbPut("boards", copy);
+        switchBoard(copy.id);
+        showToast(`Duplicated "${board.name}"`);
+      }
+
+      async function clearLocalCache() {
+        closeAllDropdowns();
+        const confirmed = await showDialog({
+          title: "Clear Local Cache",
+          message: "Delete all boards and cached images from this browser? Export a .ref file first if you want a backup.",
+          confirmText: "Clear All",
+        });
+        if (!confirmed) return;
+
+        for (const b of state.boards) {
+          await dbDelete("boards", b.id);
+        }
+        const fresh = createDefaultBoard("Untitled Board");
+        state.boards = [fresh];
+        state.history = {};
+        state.internalClipboard = null;
+        await dbPut("boards", fresh);
+        switchBoard(fresh.id);
+        showToast("Local cache cleared");
+      }
+
+      /* ==========================================================================
+         CONTEXTUAL SELECTION ACTIONS
+         ========================================================================== */
+      function mutateSelected(fn, recordHistory = true) {
+        const board = getActiveBoard();
+        if (!board || !state.selectedIds.size) return;
+        const targets = board.items.filter((i) => state.selectedIds.has(i.id));
+        if (!targets.length) return;
+        if (recordHistory) pushHistory();
+        for (const it of targets) {
+          fn(it);
+          const el = getItemElement(it.id);
+          if (el) syncItemDOM(el, it);
+        }
+        updateContextBar();
+        scheduleSave(board);
+      }
+
+      document.getElementById("ctx-copy").onclick = () => copySelection();
+      document.getElementById("ctx-save-png").onclick = () => saveSelectionAsPng();
+      document.getElementById("ctx-flip-h").onclick = () => mutateSelected((i) => { if (!i.locked) i.flipH = !i.flipH; });
+      document.getElementById("ctx-flip-v").onclick = () => mutateSelected((i) => { if (!i.locked) i.flipV = !i.flipV; });
+      document.getElementById("ctx-grayscale").onclick = () => {
+        const board = getActiveBoard();
+        const targets = board.items.filter((i) => state.selectedIds.has(i.id));
+        const next = !targets.every((i) => i.grayscale);
+        mutateSelected((i) => { i.grayscale = next; });
+      };
+      dom.ctxOpacity.oninput = () => {
+        const val = Number(dom.ctxOpacity.value) / 100;
+        mutateSelected((i) => { i.opacity = val; }, false);
+      };
+      dom.ctxOpacity.onchange = () => scheduleSave();
+
+      document.getElementById("ctx-front").onclick = () => mutateSelected((i) => { i.z = state.zCounter++; });
+      document.getElementById("ctx-back").onclick = () => {
+        const board = getActiveBoard();
+        const minZ = Math.min(...board.items.map((i) => i.z || 1));
+        mutateSelected((i) => { i.z = Math.max(0, minZ - 1); });
+      };
+      document.getElementById("ctx-lock").onclick = () => {
+        const board = getActiveBoard();
+        const targets = board.items.filter((i) => state.selectedIds.has(i.id));
+        const next = !targets.every((i) => i.locked);
+        mutateSelected((i) => { i.locked = next; });
+      };
+      document.getElementById("ctx-reset").onclick = () => {
+        mutateSelected((i) => {
+          if (i.locked) return;
+          i.rotation = 0;
+          i.flipH = false;
+          i.flipV = false;
+          i.grayscale = false;
+          i.opacity = 1;
+          if (i.type === "image" && i.natW && i.natH) {
+            const ratio = Math.min(1, 480 / Math.max(i.natW, i.natH));
+            i.w = Math.round(i.natW * ratio);
+            i.h = Math.round(i.natH * ratio);
+          }
+        });
+      };
+
+      function deleteSelected() {
+        const board = getActiveBoard();
+        if (!board || !state.selectedIds.size) return;
+        const removable = board.items.filter((i) => state.selectedIds.has(i.id) && !i.locked);
+        if (!removable.length) {
+          showToast("Selected items are locked");
+          return;
+        }
+        pushHistory();
+        const removeIds = new Set(removable.map((i) => i.id));
+        board.items = board.items.filter((i) => !removeIds.has(i.id));
+        for (const id of removeIds) {
+          const el = getItemElement(id);
+          if (el) el.remove();
+          state.selectedIds.delete(id);
+        }
+        dom.emptyState.classList.toggle("hidden", board.items.length > 0);
+        updateContextBar();
+        scheduleSave(board);
+      }
+
+      document.getElementById("ctx-delete").onclick = deleteSelected;
+
+      /* ==========================================================================
+         HUD CONTROLS, DROPDOWNS, THEME & GRID
+         ========================================================================== */
+      function closeAllDropdowns() {
+        dom.boardMenu.classList.remove("open");
+        dom.exportMenu.classList.remove("open");
+        dom.canvasContextMenu.classList.remove("open");
+      }
+
+      function positionDropdown(triggerEl, menuEl, alignRight = false) {
+        const rect = triggerEl.getBoundingClientRect();
+        menuEl.style.top = `${rect.bottom + 8}px`;
+        if (alignRight) {
+          menuEl.style.right = `${window.innerWidth - rect.right}px`;
+          menuEl.style.left = "auto";
+        } else {
+          menuEl.style.left = `${rect.left}px`;
+          menuEl.style.right = "auto";
+        }
+      }
+
+      dom.boardTrigger.onclick = (e) => {
+        e.stopPropagation();
+        const isOpen = dom.boardMenu.classList.contains("open");
+        closeAllDropdowns();
+        if (!isOpen) {
+          renderBoardMenu();
+          positionDropdown(dom.boardTrigger, dom.boardMenu, false);
+          dom.boardMenu.classList.add("open");
+        }
+      };
+
+      dom.exportTrigger.onclick = (e) => {
+        e.stopPropagation();
+        const isOpen = dom.exportMenu.classList.contains("open");
+        closeAllDropdowns();
+        if (!isOpen) {
+          positionDropdown(dom.exportTrigger, dom.exportMenu, true);
+          dom.exportMenu.classList.add("open");
+        }
+      };
+
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest(".dropdown-menu") && !e.target.closest("#board-trigger") && !e.target.closest("#btn-export-trigger")) {
+          closeAllDropdowns();
+        }
+      });
+
+      document.getElementById("btn-new-board").onclick = createNewBoard;
+      document.getElementById("btn-rename-board").onclick = renameActiveBoard;
+      document.getElementById("btn-duplicate-board").onclick = duplicateActiveBoard;
+      document.getElementById("btn-delete-board").onclick = deleteActiveBoard;
+      document.getElementById("btn-clear-cache").onclick = clearLocalCache;
+
+      document.getElementById("btn-export-active").onclick = () => { closeAllDropdowns(); exportActiveBoard(); };
+      document.getElementById("btn-export-all").onclick = () => { closeAllDropdowns(); exportAllBoards(); };
+
+      document.getElementById("btn-import-ref").onclick = () => dom.fileRefInput.click();
+      dom.fileRefInput.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (file) await importRefFile(file);
+        dom.fileRefInput.value = "";
+      };
+
+      document.getElementById("btn-add-image").onclick = () => dom.fileImageInput.click();
+      dom.fileImageInput.onchange = async (e) => {
+        if (e.target.files.length) await addImageFiles(e.target.files);
+        dom.fileImageInput.value = "";
+      };
+
+      document.getElementById("btn-add-note").onclick = () => addTextNote();
+      document.getElementById("btn-pack").onclick = autoPackItems;
+      dom.btnUndo.onclick = undo;
+      dom.btnRedo.onclick = redo;
+
+      function setTool(tool) {
+        state.tool = tool;
+        dom.toolSelect.classList.toggle("active", tool === "select");
+        dom.toolPan.classList.toggle("active", tool === "pan");
+        dom.viewport.classList.toggle("mode-pan", tool === "pan");
+      }
+
+      dom.toolSelect.onclick = () => setTool("select");
+      dom.toolPan.onclick = () => setTool("pan");
+
+      document.getElementById("btn-zoom-in").onclick = () => {
+        const b = getActiveBoard();
+        if (b) zoomAtPoint(b.viewport.zoom * 1.25, window.innerWidth / 2, window.innerHeight / 2);
+      };
+      document.getElementById("btn-zoom-out").onclick = () => {
+        const b = getActiveBoard();
+        if (b) zoomAtPoint(b.viewport.zoom / 1.25, window.innerWidth / 2, window.innerHeight / 2);
+      };
+      document.getElementById("btn-zoom-reset").onclick = () => {
+        const b = getActiveBoard();
+        if (b) zoomAtPoint(1, window.innerWidth / 2, window.innerHeight / 2);
+      };
+      document.getElementById("btn-fit-all").onclick = () => fitItemsToScreen();
+
+      function applyTheme(theme) {
+        state.theme = theme;
+        document.documentElement.setAttribute("data-theme", theme);
+        dom.iconMoon.style.display = theme === "light" ? "block" : "none";
+        dom.iconSun.style.display = theme === "dark" ? "block" : "none";
+        saveMeta("theme", theme);
+      }
+
+      dom.btnTheme.onclick = () => applyTheme(state.theme === "light" ? "dark" : "light");
+
+      function applyGrid(show) {
+        state.showGrid = show;
+        dom.dotGrid.classList.toggle("hidden", !show);
+        dom.btnGrid.classList.toggle("active", show);
+        saveMeta("showGrid", show);
+      }
+
+      dom.btnGrid.onclick = () => applyGrid(!state.showGrid);
+
+      // Shortcuts modal
+      document.getElementById("btn-shortcuts").onclick = () => dom.shortcutsModal.classList.add("open");
+      document.getElementById("close-shortcuts").onclick = () => dom.shortcutsModal.classList.remove("open");
+      dom.shortcutsModal.onclick = (e) => {
+        if (e.target === dom.shortcutsModal) dom.shortcutsModal.classList.remove("open");
+      };
+
+      /* ==========================================================================
+         KEYBOARD SHORTCUTS
+         ========================================================================== */
+      function isTyping() {
+        const el = document.activeElement;
+        return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        if (isTyping()) {
+          if (e.key === "Escape") document.activeElement.blur();
+          return;
+        }
+
+        const mod = e.ctrlKey || e.metaKey;
+
+        if (e.code === "Space" && !state.spacePressed) {
+          e.preventDefault();
+          state.spacePressed = true;
+          dom.viewport.classList.add("mode-pan");
+          return;
+        }
+
+        if (mod && e.key.toLowerCase() === "z") {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if (mod && e.key.toLowerCase() === "y") {
+          e.preventDefault();
+          redo();
+          return;
+        }
+        if (mod && e.key.toLowerCase() === "a") {
+          e.preventDefault();
+          const b = getActiveBoard();
+          if (b) {
+            state.selectedIds = new Set(b.items.map((i) => i.id));
+            updateSelectionClasses();
+          }
+          return;
+        }
+        if (mod && e.key.toLowerCase() === "c") {
+          if (state.selectedIds.size) {
+            e.preventDefault();
+            copySelection();
+          }
+          return;
+        }
+        if (mod && e.key.toLowerCase() === "x") {
+          if (state.selectedIds.size) {
+            e.preventDefault();
+            cutSelection();
+          }
+          return;
+        }
+        if (mod && e.key.toLowerCase() === "d") {
+          if (state.selectedIds.size) {
+            e.preventDefault();
+            duplicateSelection();
+          }
+          return;
+        }
+
+        if (e.key === "Delete" || e.key === "Backspace") {
+          e.preventDefault();
+          deleteSelected();
+        } else if (e.key.toLowerCase() === "f") {
+          e.preventDefault();
+          fitItemsToScreen();
+        } else if (e.key === "0") {
+          const b = getActiveBoard();
+          if (b) zoomAtPoint(1, window.innerWidth / 2, window.innerHeight / 2);
+        } else if (e.key.toLowerCase() === "v") {
+          setTool("select");
+        } else if (e.key.toLowerCase() === "h") {
+          setTool("pan");
+        } else if (e.key.toLowerCase() === "t") {
+          e.preventDefault();
+          addTextNote(state.cursor);
+        } else if (e.key.toLowerCase() === "g") {
+          applyGrid(!state.showGrid);
+        } else if (e.key === "?" || (e.shiftKey && e.key === "/")) {
+          dom.shortcutsModal.classList.toggle("open");
+        } else if (e.key === "Escape") {
+          dom.shortcutsModal.classList.remove("open");
+          closeAllDropdowns();
+          state.selectedIds.clear();
+          updateSelectionClasses();
+        } else if (e.key === "=" || e.key === "+") {
+          const b = getActiveBoard();
+          if (b) zoomAtPoint(b.viewport.zoom * 1.2, window.innerWidth / 2, window.innerHeight / 2);
+        } else if (e.key === "-") {
+          const b = getActiveBoard();
+          if (b) zoomAtPoint(b.viewport.zoom / 1.2, window.innerWidth / 2, window.innerHeight / 2);
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        if (e.code === "Space") {
+          state.spacePressed = false;
+          if (state.tool !== "pan") dom.viewport.classList.remove("mode-pan");
+        }
+      });
+
+      window.addEventListener("resize", () => applyViewport());
+
+      /* ==========================================================================
+         BOOTSTRAP APPLICATION
+         ========================================================================== */
+      async function init() {
+        try {
+          await openDB();
+          const boards = await dbGetAll("boards");
+          const metas = await dbGetAll("meta");
+          const metaMap = Object.fromEntries(metas.map((m) => [m.key, m.value]));
+
+          applyTheme(metaMap.theme || "light");
+          applyGrid(metaMap.showGrid !== undefined ? metaMap.showGrid : true);
+
+          if (boards.length) {
+            state.boards = boards.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          } else {
+            const first = createDefaultBoard("Untitled Board");
+            state.boards = [first];
+            await dbPut("boards", first);
+          }
+
+          const startId =
+            metaMap.activeBoardId && state.boards.some((b) => b.id === metaMap.activeBoardId)
+              ? metaMap.activeBoardId
+              : state.boards[0].id;
+
+          switchBoard(startId);
+        } catch (err) {
+          console.error("Init error:", err);
+          const fallback = createDefaultBoard("Untitled Board");
+          state.boards = [fallback];
+          switchBoard(fallback.id);
+        }
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>
