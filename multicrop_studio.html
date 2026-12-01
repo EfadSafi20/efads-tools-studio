@@ -1,0 +1,2241 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MultiCrop Studio — High-Precision Multi-Crop Image Slicer</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            studio: {
+              bg: '#0f1115',
+              panel: '#181b20',
+              card: '#1f232b',
+              hover: '#262b35',
+              border: '#262a33',
+              borderLight: '#343a46',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- JSZip CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    /* Base Studio Styling & Custom Scrollbars */
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      background-color: #0f1115;
+      color: #f1f5f9;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow: hidden;
+      height: 100%;
+      width: 100%;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Allow text selection inside form inputs */
+    input, select, textarea {
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    /* Custom Dark Scrollbars */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #13161b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2c313c;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3e4554;
+    }
+
+    /* Workspace Subtle Dot Matrix Background */
+    .workspace-bg {
+      background-color: #0f1115;
+      background-image: radial-gradient(#232833 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    /* Transparency Checkerboard Pattern */
+    .checkerboard {
+      background-color: #16191f;
+      background-image:
+        linear-gradient(45deg, #222630 25%, transparent 25%),
+        linear-gradient(-45deg, #222630 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #222630 75%),
+        linear-gradient(-45deg, transparent 75%, #222630 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
+    .checkerboard-sm {
+      background-color: #14171d;
+      background-image:
+        linear-gradient(45deg, #1f242e 25%, transparent 25%),
+        linear-gradient(-45deg, #1f242e 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1f242e 75%),
+        linear-gradient(-45deg, transparent 75%, #1f242e 75%);
+      background-size: 10px 10px;
+      background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+    }
+
+    /* Crisp pixel rendering when zoomed in */
+    .pixelated-canvas {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* Interactive Stage Touch Handling */
+    #crop-stage {
+      touch-action: none;
+    }
+
+    /* Crop Zone Overlay & 8-Handle System */
+    .crop-zone {
+      position: absolute;
+      border-width: 1.5px;
+      border-style: solid;
+      cursor: move;
+      touch-action: none;
+      transition: box-shadow 0.12s ease;
+    }
+
+    .crop-zone.selected {
+      border-width: 2px;
+      z-index: 20;
+    }
+
+    .crop-zone:not(.selected) {
+      z-index: 10;
+    }
+
+    .crop-zone:not(.selected):hover {
+      z-index: 15;
+    }
+
+    /* Rule-of-thirds / center crosshair guide inside selected crop zone */
+    .crop-zone-guides {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .crop-zone.selected .crop-zone-guides {
+      opacity: 0.45;
+    }
+
+    /* Floating Label Pill */
+    .crop-label {
+      position: absolute;
+      left: -1.5px;
+      top: -24px;
+      height: 21px;
+      padding: 0 7px;
+      border-radius: 5px 5px 5px 0;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 21px;
+      white-space: nowrap;
+      color: #0b0d11;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      pointer-events: auto;
+      cursor: move;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+
+    /* Flip label inside top-left if crop zone touches top border */
+    .crop-zone.label-inside .crop-label {
+      top: 3px;
+      left: 3px;
+      border-radius: 4px;
+    }
+
+    /* 8 Resize Handles (Screen-space fixed size for effortless grabbing at any zoom) */
+    .resize-handle {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      background-color: #ffffff;
+      border: 2px solid currentColor;
+      border-radius: 2px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+      z-index: 30;
+      touch-action: none;
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.1s ease, opacity 0.12s ease;
+    }
+
+    /* Larger invisible hit target around each handle for touch & fast mouse accuracy */
+    .resize-handle::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
+    }
+
+    .crop-zone.selected .resize-handle,
+    .crop-zone:hover .resize-handle {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .resize-handle:hover {
+      transform: scale(1.25);
+    }
+
+    .handle-nw { top: -5px; left: -5px; cursor: nwse-resize; }
+    .handle-n  { top: -5px; left: calc(50% - 5px); cursor: ns-resize; }
+    .handle-ne { top: -5px; right: -5px; cursor: nesw-resize; }
+    .handle-e  { top: calc(50% - 5px); right: -5px; cursor: ew-resize; }
+    .handle-se { bottom: -5px; right: -5px; cursor: nwse-resize; }
+    .handle-s  { bottom: -5px; left: calc(50% - 5px); cursor: ns-resize; }
+    .handle-sw { bottom: -5px; left: -5px; cursor: nesw-resize; }
+    .handle-w  { top: calc(50% - 5px); left: -5px; cursor: ew-resize; }
+
+    /* Remove spin buttons on compact numeric inputs for cleaner dark studio look */
+    input[type='number']::-webkit-inner-spin-button,
+    input[type='number']::-webkit-outer-spin-button {
+      opacity: 0.4;
+    }
+    input[type='number']:hover::-webkit-inner-spin-button,
+    input[type='number']:focus::-webkit-inner-spin-button {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen bg-studio-bg text-slate-100 antialiased">
+
+  <!-- Hidden File Input -->
+  <input type="file" id="file-input" accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml" class="hidden" />
+
+  <!-- ===================================================================== -->
+  <!-- TOP STUDIO TOOLBAR                                                    -->
+  <!-- ===================================================================== -->
+  <header class="h-14 bg-studio-panel border-b border-studio-border px-3 lg:px-4 flex items-center justify-between gap-2 shrink-0 z-40">
+    
+    <!-- Left Group: Brand + Source Image Actions -->
+    <div class="flex items-center gap-2.5 min-w-0">
+      <!-- App Brand Logo -->
+      <div class="flex items-center gap-2 pr-2 border-r border-studio-border shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-indigo-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+            <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+          </svg>
+        </div>
+        <div class="hidden sm:block">
+          <h1 class="text-sm font-bold tracking-tight text-white leading-none">MultiCrop <span class="text-cyan-400">Studio</span></h1>
+          <p class="text-[10px] text-slate-400 font-medium mt-0.5">Precision Image Slicer</p>
+        </div>
+      </div>
+
+      <!-- Upload & Load Sample -->
+      <button id="btn-upload" type="button" title="Upload an image (PNG, JPG, WEBP, GIF, SVG)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border hover:border-studio-borderLight text-xs font-medium text-slate-200 transition cursor-pointer shrink-0">
+        <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+        <span>Upload Image</span>
+      </button>
+
+      <button id="btn-sample" type="button" title="Generate a high-resolution procedural sample sprite & UI sheet" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border hover:border-studio-borderLight text-xs font-medium text-slate-300 transition cursor-pointer shrink-0">
+        <svg class="w-3.5 h-3.5 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+        </svg>
+        <span class="hidden md:inline">Load Sample</span>
+      </button>
+    </div>
+
+    <!-- Center Group: Crop Creation & Viewport Tools -->
+    <div class="flex items-center gap-1.5 lg:gap-2 overflow-x-auto no-scrollbar py-1">
+      <!-- + Add Crop Zone -->
+      <button id="btn-add-zone" type="button" disabled title="Add a new centered crop zone (or click & drag directly on image)" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/25 disabled:opacity-40 disabled:pointer-events-none border border-indigo-500/40 text-xs font-semibold text-indigo-300 transition cursor-pointer shrink-0">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+        <span>Add Crop Zone</span>
+      </button>
+
+      <!-- Grid Split Popover Trigger -->
+      <div class="relative shrink-0">
+        <button id="btn-grid-split" type="button" disabled title="Split image into N rows × M columns of crop zones" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-studio-card hover:bg-studio-hover disabled:opacity-40 disabled:pointer-events-none border border-studio-border hover:border-studio-borderLight text-xs font-medium text-slate-200 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <line x1="3" y1="9" x2="21" y2="9" />
+            <line x1="3" y1="15" x2="21" y2="15" />
+            <line x1="9" y1="3" x2="9" y2="21" />
+            <line x1="15" y1="3" x2="15" y2="21" />
+          </svg>
+          <span class="hidden sm:inline">Grid Split</span>
+        </button>
+      </div>
+
+      <div class="h-5 w-px bg-studio-border mx-0.5 hidden md:block"></div>
+
+      <!-- Zoom Controls -->
+      <div class="hidden md:flex items-center bg-studio-card border border-studio-border rounded-lg p-0.5 shrink-0">
+        <button id="btn-zoom-out" type="button" disabled title="Zoom Out (-)" class="p-1 rounded hover:bg-studio-hover disabled:opacity-40 text-slate-300 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        </button>
+        <span id="zoom-readout" class="px-2 text-[11px] font-mono font-semibold text-slate-200 min-w-[46px] text-center tabular-nums">100%</span>
+        <button id="btn-zoom-in" type="button" disabled title="Zoom In (+)" class="p-1 rounded hover:bg-studio-hover disabled:opacity-40 text-slate-300 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        </button>
+        <div class="h-3.5 w-px bg-studio-border mx-0.5"></div>
+        <button id="btn-zoom-100" type="button" disabled title="Actual Pixels (100%)" class="px-1.5 py-0.5 rounded hover:bg-studio-hover disabled:opacity-40 text-[11px] font-mono text-slate-300 transition cursor-pointer">100%</button>
+        <button id="btn-zoom-fit" type="button" disabled title="Fit Image in Workspace" class="px-1.5 py-0.5 rounded hover:bg-studio-hover disabled:opacity-40 text-[11px] font-medium text-cyan-400 transition cursor-pointer">Fit</button>
+      </div>
+
+      <!-- Pixel Grid & Snap Toggles -->
+      <div class="hidden xl:flex items-center gap-1 shrink-0">
+        <button id="btn-toggle-grid" type="button" title="Toggle Pixel Grid Overlay" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border text-[11px] font-medium text-slate-400 transition cursor-pointer" data-active="false">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18" />
+          </svg>
+          <span>Pixel Grid</span>
+        </button>
+
+        <button id="btn-toggle-snap" type="button" title="Snap coordinates to exact whole pixels" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/40 text-[11px] font-medium text-cyan-300 transition cursor-pointer" data-active="true">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+          </svg>
+          <span>Snap 1px</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Right Group: Export Format + Quality + Primary Export ZIP -->
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="hidden sm:flex items-center gap-1.5 bg-studio-card border border-studio-border rounded-lg px-2 py-1">
+        <label for="export-format" class="text-[11px] text-slate-400 font-medium">Format</label>
+        <select id="export-format" class="bg-transparent text-xs font-semibold text-slate-100 focus:outline-none cursor-pointer">
+          <option value="image/png" class="bg-studio-panel">PNG</option>
+          <option value="image/webp" class="bg-studio-panel">WEBP</option>
+          <option value="image/jpeg" class="bg-studio-panel">JPEG</option>
+        </select>
+
+        <!-- Quality Slider (Shown for WEBP & JPEG) -->
+        <div id="quality-control" class="hidden items-center gap-1.5 pl-2 ml-1 border-l border-studio-border">
+          <input id="export-quality" type="range" min="10" max="100" value="92" class="w-16 accent-indigo-500 cursor-pointer h-1 bg-studio-border rounded-lg" />
+          <span id="quality-value" class="text-[11px] font-mono text-slate-300 w-8 text-right tabular-nums">92%</span>
+        </div>
+      </div>
+
+      <button id="btn-export-zip-top" type="button" disabled class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 disabled:opacity-40 disabled:pointer-events-none text-xs font-semibold text-white shadow-md shadow-indigo-950/50 transition cursor-pointer">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        <span>Export ZIP</span>
+      </button>
+
+      <!-- Mobile Sidebar Toggle -->
+      <button id="btn-toggle-sidebar" type="button" title="Toggle Inspector Panel" class="lg:hidden p-2 rounded-lg bg-studio-card border border-studio-border text-slate-300">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="18" height="18" rx="2" />
+          <line x1="15" y1="3" x2="15" y2="21" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- GRID SPLIT POPOVER PANEL                                              -->
+  <!-- ===================================================================== -->
+  <div id="grid-split-popover" class="hidden fixed top-16 left-1/2 -translate-x-1/2 z-50 w-80 bg-studio-panel border border-studio-borderLight rounded-xl shadow-2xl shadow-black/80 p-4">
+    <div class="flex items-center justify-between mb-3">
+      <div class="flex items-center gap-2">
+        <div class="w-6 h-6 rounded-md bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="12" y1="3" x2="12" y2="21" />
+          </svg>
+        </div>
+        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-200">Grid Split Generator</h3>
+      </div>
+      <button id="btn-close-grid-popover" type="button" class="text-slate-400 hover:text-white p-1 rounded-md cursor-pointer">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+      </button>
+    </div>
+
+    <div class="grid grid-cols-3 gap-2.5 mb-3">
+      <div>
+        <label for="grid-rows" class="block text-[11px] font-medium text-slate-400 mb-1">Rows (N)</label>
+        <input id="grid-rows" type="number" min="1" max="32" value="2" class="w-full bg-studio-bg border border-studio-border focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none" />
+      </div>
+      <div>
+        <label for="grid-cols" class="block text-[11px] font-medium text-slate-400 mb-1">Columns (M)</label>
+        <input id="grid-cols" type="number" min="1" max="32" value="3" class="w-full bg-studio-bg border border-studio-border focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none" />
+      </div>
+      <div>
+        <label for="grid-padding" class="block text-[11px] font-medium text-slate-400 mb-1">Inset (px)</label>
+        <input id="grid-padding" type="number" min="0" max="500" value="0" class="w-full bg-studio-bg border border-studio-border focus:border-cyan-500 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white focus:outline-none" />
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between mb-3 px-2.5 py-2 rounded-lg bg-studio-bg border border-studio-border text-[11px]">
+      <span class="text-slate-400">Resulting slices:</span>
+      <span id="grid-preview-info" class="font-mono font-semibold text-cyan-400">6 zones</span>
+    </div>
+
+    <label class="flex items-center gap-2 text-xs text-slate-300 mb-3.5 cursor-pointer">
+      <input id="grid-replace-existing" type="checkbox" checked class="rounded bg-studio-bg border-studio-border text-indigo-500 focus:ring-0" />
+      <span>Replace existing crop zones</span>
+    </label>
+
+    <div class="flex items-center gap-2">
+      <button id="btn-apply-grid" type="button" class="flex-1 py-2 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition cursor-pointer">
+        Generate Crop Grid
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN BODY: WORKSPACE (CENTER) + INSPECTOR SIDEBAR (RIGHT)             -->
+  <!-- ===================================================================== -->
+  <div class="flex-1 flex min-h-0 relative overflow-hidden">
+
+    <!-- CENTER INTERACTIVE CANVAS WORKSPACE -->
+    <main id="workspace-viewport" class="flex-1 workspace-bg relative overflow-auto flex items-center justify-center p-6 sm:p-10">
+      
+      <!-- Empty State / Drag & Drop Dropzone -->
+      <div id="empty-dropzone" class="max-w-lg w-full rounded-2xl border-2 border-dashed border-studio-borderLight hover:border-cyan-500/70 bg-studio-panel/90 backdrop-blur-sm p-8 sm:p-10 text-center transition-all shadow-2xl">
+        <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-indigo-500/20 to-cyan-500/20 border border-indigo-500/30 flex items-center justify-center text-cyan-400">
+          <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <circle cx="8.5" cy="8.5" r="1.5" />
+            <polyline points="21 15 16 10 5 21" />
+          </svg>
+        </div>
+        <h2 class="text-lg font-bold text-white mb-2">Drop a Master Image to Slice</h2>
+        <p class="text-xs sm:text-sm text-slate-400 leading-relaxed mb-6">
+          Drag &amp; drop any high-resolution <span class="text-slate-200 font-medium">PNG, JPG, WEBP, GIF, or SVG</span> here, or load our procedural sprite &amp; UI collage to test multi-zone slicing right away.
+        </p>
+
+        <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <button id="btn-empty-upload" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-xs font-semibold text-white shadow-lg shadow-indigo-950/50 transition cursor-pointer">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
+            <span>Choose Image File</span>
+          </button>
+
+          <button id="btn-empty-sample" type="button" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-studio-card hover:bg-studio-hover border border-studio-borderLight text-xs font-semibold text-slate-200 transition cursor-pointer">
+            <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3" /></svg>
+            <span>Load Sample Collage</span>
+          </button>
+        </div>
+
+        <div class="mt-7 pt-5 border-t border-studio-border grid grid-cols-3 gap-2 text-[11px] text-slate-400">
+          <div><span class="text-slate-200 font-semibold block">Draw &amp; Resize</span>8-handle precision</div>
+          <div><span class="text-slate-200 font-semibold block">1:1 Native Export</span>Zero quality loss</div>
+          <div><span class="text-slate-200 font-semibold block">Batch ZIP</span>One-click archive</div>
+        </div>
+      </div>
+
+      <!-- Interactive Image + Crop Stage (Hidden until image loads) -->
+      <div id="stage-wrapper" class="hidden relative shrink-0 my-auto mx-auto">
+        <div id="crop-stage" class="relative checkerboard shadow-2xl shadow-black/80 ring-1 ring-white/15 cursor-crosshair">
+          <!-- Main Source Image Canvas -->
+          <canvas id="main-canvas" class="block pointer-events-none"></canvas>
+
+          <!-- Optional Pixel Grid SVG Overlay -->
+          <svg id="pixel-grid-overlay" class="hidden absolute inset-0 w-full h-full pointer-events-none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="pixel-grid-pattern" width="16" height="16" patternUnits="userSpaceOnUse">
+                <path d="M 16 0 L 0 0 0 16" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#pixel-grid-pattern)" />
+          </svg>
+
+          <!-- Interactive Crop Zones Layer -->
+          <div id="crop-zones-layer" class="absolute inset-0"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Floating Status Bar inside Workspace -->
+      <div id="workspace-hud" class="hidden fixed bottom-3 left-3 lg:left-4 z-30 flex items-center gap-3 px-3 py-1.5 rounded-lg bg-studio-panel/90 backdrop-blur-md border border-studio-border text-[11px] text-slate-400 shadow-lg pointer-events-none">
+        <span id="hud-dimensions" class="font-mono text-slate-200 font-medium">0 × 0 px</span>
+        <span class="text-studio-borderLight">|</span>
+        <span id="hud-cursor" class="font-mono tabular-nums">X: 0, Y: 0</span>
+        <span class="hidden sm:inline text-studio-borderLight">|</span>
+        <span class="hidden sm:inline text-slate-400">Drag empty area to draw • Arrows nudge • <kbd class="px-1 py-0.5 bg-studio-card rounded text-[10px] text-slate-300">Del</kbd> remove</span>
+      </div>
+
+      <!-- Global Window Drag-Over File Drop Overlay -->
+      <div id="global-drag-overlay" class="hidden fixed inset-0 z-50 bg-indigo-950/80 backdrop-blur-sm border-4 border-dashed border-cyan-400 flex flex-col items-center justify-center pointer-events-none">
+        <div class="w-16 h-16 rounded-2xl bg-cyan-500/20 border border-cyan-400 flex items-center justify-center text-cyan-300 mb-3 animate-bounce">
+          <svg class="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
+        </div>
+        <p class="text-lg font-bold text-white">Release to Load Image</p>
+        <p class="text-xs text-cyan-200 mt-1">Supports PNG, JPG, WEBP, GIF &amp; SVG</p>
+      </div>
+    </main>
+
+    <!-- =================================================================== -->
+    <!-- RIGHT SIDEBAR: CROP ZONES INSPECTOR & EXPORT LIST                   -->
+    <!-- =================================================================== -->
+    <aside id="inspector-sidebar" class="fixed lg:static inset-y-14 right-0 z-30 w-80 sm:w-96 bg-studio-panel border-l border-studio-border flex flex-col shrink-0 transform translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+      
+      <!-- Sidebar Header -->
+      <div class="px-4 py-3 border-b border-studio-border flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Crop Zones</h2>
+          <span id="zone-count-badge" class="px-2 py-0.5 rounded-full bg-indigo-500/20 border border-indigo-500/30 text-[11px] font-mono font-semibold text-indigo-300 tabular-nums">0</span>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <!-- Inline Clear All Confirmation -->
+          <button id="btn-clear-all" type="button" disabled class="px-2 py-1 rounded-md hover:bg-rose-500/15 disabled:opacity-35 disabled:pointer-events-none text-[11px] font-medium text-slate-400 hover:text-rose-400 transition cursor-pointer">
+            Clear All
+          </button>
+          <button id="btn-confirm-clear-all" type="button" class="hidden px-2 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-[11px] font-semibold text-white transition cursor-pointer">
+            Confirm Clear
+          </button>
+        </div>
+      </div>
+
+      <!-- Scrollable Crop Zone Cards List -->
+      <div id="zones-list" class="flex-1 overflow-y-auto p-3 space-y-2.5">
+        <!-- Empty Inspector Placeholder -->
+        <div id="inspector-empty" class="h-full flex flex-col items-center justify-center text-center px-6 py-10">
+          <div class="w-11 h-11 rounded-xl bg-studio-card border border-studio-border flex items-center justify-center text-slate-500 mb-3">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+              <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+            </svg>
+          </div>
+          <p class="text-xs font-semibold text-slate-300 mb-1">No Crop Zones Yet</p>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            Upload an image, then click &amp; drag directly on the canvas or use <span class="text-slate-300">+ Add Crop Zone</span> / <span class="text-slate-300">Grid Split</span>.
+          </p>
+        </div>
+      </div>
+
+      <!-- Sidebar Footer Export Action Bar -->
+      <div class="p-3.5 border-t border-studio-border bg-studio-bg/60 space-y-2 shrink-0">
+        <!-- Mobile Format Selector (visible only on xs screens where top format select is hidden) -->
+        <div class="flex sm:hidden items-center justify-between gap-2 pb-1">
+          <span class="text-[11px] text-slate-400">Export Format:</span>
+          <select id="export-format-mobile" class="bg-studio-card border border-studio-border rounded-md px-2 py-1 text-xs font-semibold text-slate-100">
+            <option value="image/png">PNG</option>
+            <option value="image/webp">WEBP</option>
+            <option value="image/jpeg">JPEG</option>
+          </select>
+        </div>
+
+        <button id="btn-download-zip-footer" type="button" disabled class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 disabled:opacity-40 disabled:pointer-events-none text-xs font-semibold text-white shadow-lg shadow-indigo-950/50 flex items-center justify-center gap-2 transition cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 8v13H3V8" />
+            <path d="M1 3h22v5H1z" />
+            <path d="M10 12h4" />
+          </svg>
+          <span>Download All as ZIP</span>
+        </button>
+
+        <button id="btn-download-individual-all" type="button" disabled class="w-full py-2 px-3 rounded-xl bg-studio-card hover:bg-studio-hover disabled:opacity-40 disabled:pointer-events-none border border-studio-border hover:border-studio-borderLight text-xs font-medium text-slate-200 flex items-center justify-center gap-2 transition cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-cyan-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Download All Individually</span>
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 lg:right-[25rem] z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ===================================================================== -->
+  <!-- APPLICATION LOGIC (VANILLA JS)                                        -->
+  <!-- ===================================================================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      /* -------------------------------------------------------------------
+       * 1. COLOR PALETTE & APPLICATION STATE
+       * ------------------------------------------------------------------- */
+      const ZONE_PALETTE = [
+        { hex: '#22d3ee', bg: 'rgba(34, 211, 238, 0.14)', name: 'Cyan' },
+        { hex: '#818cf8', bg: 'rgba(129, 140, 248, 0.15)', name: 'Indigo' },
+        { hex: '#34d399', bg: 'rgba(52, 211, 153, 0.14)', name: 'Emerald' },
+        { hex: '#fbbf24', bg: 'rgba(251, 191, 36, 0.14)', name: 'Amber' },
+        { hex: '#fb7185', bg: 'rgba(251, 113, 133, 0.15)', name: 'Rose' },
+        { hex: '#c084fc', bg: 'rgba(192, 132, 252, 0.15)', name: 'Violet' },
+        { hex: '#38bdf8', bg: 'rgba(56, 189, 248, 0.14)', name: 'Sky' },
+        { hex: '#fb923c', bg: 'rgba(251, 146, 60, 0.14)', name: 'Orange' },
+      ];
+
+      const ZOOM_STEPS = [0.1, 0.15, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8, 12];
+
+      const state = {
+        image: null,            // HTMLImageElement or HTMLCanvasElement
+        imageName: 'image',     // Base filename without extension
+        imgWidth: 0,            // Original naturalWidth
+        imgHeight: 0,           // Original naturalHeight
+        zoom: 1,                // Current visual zoom multiplier
+        snapToPixel: true,      // Round coordinates to exact whole integers
+        showPixelGrid: false,   // Toggle pixel grid overlay
+        zones: [],              // Array of { id, name, x, y, w, h, colorIndex }
+        selectedZoneId: null,   // Currently active crop zone ID
+        nextZoneCounter: 1,     // Auto-incrementing counter for crop_01, crop_02...
+        exportFormat: 'image/png',
+        exportQuality: 0.92,
+        isSpacePressed: false,
+        interaction: null,      // Active pointer drag/resize/draw/pan operation
+        thumbRafPending: false,
+      };
+
+      /* -------------------------------------------------------------------
+       * 2. DOM ELEMENT REFERENCES
+       * ------------------------------------------------------------------- */
+      const els = {
+        fileInput: document.getElementById('file-input'),
+        btnUpload: document.getElementById('btn-upload'),
+        btnSample: document.getElementById('btn-sample'),
+        btnEmptyUpload: document.getElementById('btn-empty-upload'),
+        btnEmptySample: document.getElementById('btn-empty-sample'),
+        btnAddZone: document.getElementById('btn-add-zone'),
+        btnGridSplit: document.getElementById('btn-grid-split'),
+        gridPopover: document.getElementById('grid-split-popover'),
+        btnCloseGridPopover: document.getElementById('btn-close-grid-popover'),
+        gridRows: document.getElementById('grid-rows'),
+        gridCols: document.getElementById('grid-cols'),
+        gridPadding: document.getElementById('grid-padding'),
+        gridPreviewInfo: document.getElementById('grid-preview-info'),
+        gridReplaceExisting: document.getElementById('grid-replace-existing'),
+        btnApplyGrid: document.getElementById('btn-apply-grid'),
+
+        btnZoomOut: document.getElementById('btn-zoom-out'),
+        btnZoomIn: document.getElementById('btn-zoom-in'),
+        btnZoom100: document.getElementById('btn-zoom-100'),
+        btnZoomFit: document.getElementById('btn-zoom-fit'),
+        zoomReadout: document.getElementById('zoom-readout'),
+        btnToggleGrid: document.getElementById('btn-toggle-grid'),
+        btnToggleSnap: document.getElementById('btn-toggle-snap'),
+
+        exportFormat: document.getElementById('export-format'),
+        exportFormatMobile: document.getElementById('export-format-mobile'),
+        qualityControl: document.getElementById('quality-control'),
+        exportQuality: document.getElementById('export-quality'),
+        qualityValue: document.getElementById('quality-value'),
+        btnExportZipTop: document.getElementById('btn-export-zip-top'),
+        btnDownloadZipFooter: document.getElementById('btn-download-zip-footer'),
+        btnDownloadIndividualAll: document.getElementById('btn-download-individual-all'),
+
+        workspaceViewport: document.getElementById('workspace-viewport'),
+        emptyDropzone: document.getElementById('empty-dropzone'),
+        stageWrapper: document.getElementById('stage-wrapper'),
+        cropStage: document.getElementById('crop-stage'),
+        mainCanvas: document.getElementById('main-canvas'),
+        pixelGridOverlay: document.getElementById('pixel-grid-overlay'),
+        pixelGridPattern: document.getElementById('pixel-grid-pattern'),
+        cropZonesLayer: document.getElementById('crop-zones-layer'),
+        workspaceHud: document.getElementById('workspace-hud'),
+        hudDimensions: document.getElementById('hud-dimensions'),
+        hudCursor: document.getElementById('hud-cursor'),
+        globalDragOverlay: document.getElementById('global-drag-overlay'),
+
+        inspectorSidebar: document.getElementById('inspector-sidebar'),
+        btnToggleSidebar: document.getElementById('btn-toggle-sidebar'),
+        zoneCountBadge: document.getElementById('zone-count-badge'),
+        btnClearAll: document.getElementById('btn-clear-all'),
+        btnConfirmClearAll: document.getElementById('btn-confirm-clear-all'),
+        zonesList: document.getElementById('zones-list'),
+        inspectorEmpty: document.getElementById('inspector-empty'),
+        toastContainer: document.getElementById('toast-container'),
+      };
+
+      /* -------------------------------------------------------------------
+       * 3. UTILITY HELPERS
+       * ------------------------------------------------------------------- */
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function snapVal(val) {
+        return state.snapToPixel ? Math.round(val) : Math.round(val * 100) / 100;
+      }
+
+      function generateId() {
+        return 'zone_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function formatZoneName(index) {
+        return `crop_${String(index).padStart(2, '0')}`;
+      }
+
+      function sanitizeFilename(name) {
+        const cleaned = (name || 'crop').trim().replace(/[<>:"/\\|?*\x00-\x1F]/g, '_');
+        return cleaned.length > 0 ? cleaned : 'crop';
+      }
+
+      function getExtensionForMime(mime) {
+        if (mime === 'image/webp') return 'webp';
+        if (mime === 'image/jpeg') return 'jpg';
+        return 'png';
+      }
+
+      function showToast(message, type = 'info') {
+        const colors = {
+          info: 'bg-studio-card border-studio-borderLight text-slate-100',
+          success: 'bg-emerald-950/90 border-emerald-500/40 text-emerald-200',
+          warning: 'bg-amber-950/90 border-amber-500/40 text-amber-200',
+          error: 'bg-rose-950/90 border-rose-500/40 text-rose-200',
+        };
+        const toast = document.createElement('div');
+        toast.className = `px-3.5 py-2.5 rounded-xl border shadow-xl backdrop-blur-md text-xs font-medium flex items-center gap-2 transition-all duration-200 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        els.toastContainer.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-2', 'opacity-0');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('translate-y-2', 'opacity-0');
+          setTimeout(() => toast.remove(), 220);
+        }, 2800);
+      }
+
+      /* -------------------------------------------------------------------
+       * 4. IMAGE LOADING & PROCEDURAL SAMPLE GENERATOR
+       * ------------------------------------------------------------------- */
+      function loadSourceImage(imgSource, baseName = 'image', autoSeedSampleZones = false) {
+        state.image = imgSource;
+        state.imageName = sanitizeFilename(baseName.replace(/\.[^/.]+$/, ''));
+        state.imgWidth = imgSource.naturalWidth || imgSource.width;
+        state.imgHeight = imgSource.naturalHeight || imgSource.height;
+        state.zones = [];
+        state.selectedZoneId = null;
+        state.nextZoneCounter = 1;
+
+        // Render image onto main canvas at native pixel dimensions
+        els.mainCanvas.width = state.imgWidth;
+        els.mainCanvas.height = state.imgHeight;
+        const ctx = els.mainCanvas.getContext('2d');
+        ctx.clearRect(0, 0, state.imgWidth, state.imgHeight);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(imgSource, 0, 0, state.imgWidth, state.imgHeight);
+
+        // Reveal stage & enable toolbar controls
+        els.emptyDropzone.classList.add('hidden');
+        els.stageWrapper.classList.remove('hidden');
+        els.workspaceHud.classList.remove('hidden');
+        els.hudDimensions.textContent = `${state.imgWidth} × ${state.imgHeight} px`;
+
+        [
+          els.btnAddZone,
+          els.btnGridSplit,
+          els.btnZoomOut,
+          els.btnZoomIn,
+          els.btnZoom100,
+          els.btnZoomFit,
+        ].forEach(btn => (btn.disabled = false));
+
+        fitZoomToViewport();
+
+        if (autoSeedSampleZones) {
+          // Create 3 ready-to-inspect zones matching the procedural sample sheet
+          createCropZone({ x: 48, y: 48, w: 340, h: 380, name: 'hero_card' });
+          createCropZone({ x: 432, y: 48, w: 168, h: 176, name: 'gem_emerald' });
+          createCropZone({ x: 48, y: 472, w: 272, h: 280, name: 'tile_cyber_forest' });
+          selectZone(state.zones[0].id);
+        } else {
+          renderAll();
+        }
+      }
+
+      function handleFileUpload(file) {
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+          showToast('Please select a valid image file (PNG, JPG, WEBP, GIF, SVG).', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            loadSourceImage(img, file.name, false);
+            showToast(`Loaded "${file.name}" (${img.naturalWidth}×${img.naturalHeight}px)`, 'success');
+          };
+          img.onerror = () => showToast('Failed to decode image file.', 'error');
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      /**
+       * Generates a crisp 1280x800 procedural sprite & UI asset sheet with transparent
+       * background regions so users can test slicing, transparency, and pixel zoom immediately.
+       */
+      function generateSampleCollage() {
+        const W = 1280;
+        const H = 800;
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+
+        // Helper for rounded rectangles
+        function roundRect(x, y, w, h, r) {
+          ctx.beginPath();
+          ctx.moveTo(x + r, y);
+          ctx.arcTo(x + w, y, x + w, y + h, r);
+          ctx.arcTo(x + w, y + h, x, y + h, r);
+          ctx.arcTo(x, y + h, x, y, r);
+          ctx.arcTo(x, y, x + w, y, r);
+          ctx.closePath();
+        }
+
+        // 1. HERO CHARACTER CARD (48, 48, 340, 380)
+        {
+          const x = 48, y = 48, w = 340, h = 380;
+          const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+          grad.addColorStop(0, '#1e1b4b');
+          grad.addColorStop(1, '#0f172a');
+          roundRect(x, y, w, h, 24);
+          ctx.fillStyle = grad;
+          ctx.fill();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#6366f1';
+          ctx.stroke();
+
+          // Avatar Hexagon Emblem
+          const cx = x + w / 2, cy = y + 145;
+          const glow = ctx.createRadialGradient(cx, cy, 10, cx, cy, 85);
+          glow.addColorStop(0, 'rgba(34, 211, 238, 0.45)');
+          glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 85, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const angle = (Math.PI / 3) * i - Math.PI / 6;
+            const px = cx + Math.cos(angle) * 62;
+            const py = cy + Math.sin(angle) * 62;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fillStyle = '#0ea5e9';
+          ctx.fill();
+          ctx.lineWidth = 4;
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.stroke();
+
+          // Inner Visor
+          roundRect(cx - 34, cy - 14, 68, 24, 12);
+          ctx.fillStyle = '#0f172a';
+          ctx.fill();
+          roundRect(cx - 26, cy - 8, 52, 12, 6);
+          ctx.fillStyle = '#22d3ee';
+          ctx.fill();
+
+          // Card Typography & Bars
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 22px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('CYBER VALKYRIE', cx, y + 250);
+
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = '600 13px monospace';
+          ctx.fillText('CLASS // RECON UNIT 07', cx, y + 274);
+
+          // Stat Bars
+          const stats = [
+            { label: 'ATK', val: 0.86, color: '#f43f5e' },
+            { label: 'SPD', val: 0.94, color: '#22d3ee' },
+            { label: 'DEF', val: 0.68, color: '#a855f7' },
+          ];
+          stats.forEach((st, idx) => {
+            const sy = y + 302 + idx * 22;
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 11px monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(st.label, x + 32, sy + 10);
+
+            roundRect(x + 70, sy, 234, 12, 6);
+            ctx.fillStyle = '#1e293b';
+            ctx.fill();
+
+            roundRect(x + 70, sy, 234 * st.val, 12, 6);
+            ctx.fillStyle = st.color;
+            ctx.fill();
+          });
+        }
+
+        // 2. FOUR COLLECTIBLE RPG GEM ICONS (2x2 grid at x=432..804, y=48..428)
+        const gems = [
+          { x: 432, y: 48,  c1: '#34d399', c2: '#059669', title: 'EMERALD' },
+          { x: 624, y: 48,  c1: '#fb7185', c2: '#e11d48', title: 'RUBY' },
+          { x: 432, y: 252, c1: '#38bdf8', c2: '#0284c7', title: 'SAPPHIRE' },
+          { x: 624, y: 252, c1: '#fbbf24', c2: '#d97706', title: 'TOPAZ' },
+        ];
+        gems.forEach((g) => {
+          const w = 168, h = 176;
+          roundRect(g.x, g.y, w, h, 20);
+          ctx.fillStyle = '#161b26';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#2d3548';
+          ctx.stroke();
+
+          // Diamond Crystal Shape
+          const cx = g.x + w / 2, cy = g.y + 76;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 44);
+          ctx.lineTo(cx + 38, cy - 10);
+          ctx.lineTo(cx + 24, cy + 40);
+          ctx.lineTo(cx - 24, cy + 40);
+          ctx.lineTo(cx - 38, cy - 10);
+          ctx.closePath();
+          const grad = ctx.createLinearGradient(cx - 38, cy - 44, cx + 38, cy + 40);
+          grad.addColorStop(0, g.c1);
+          grad.addColorStop(1, g.c2);
+          ctx.fillStyle = grad;
+          ctx.fill();
+
+          // Inner facet highlight
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 44);
+          ctx.lineTo(cx + 16, cy - 10);
+          ctx.lineTo(cx, cy + 40);
+          ctx.lineTo(cx - 16, cy - 10);
+          ctx.closePath();
+          ctx.fillStyle = 'rgba(255,255,255,0.28)';
+          ctx.fill();
+
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = 'bold 12px monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(g.title, cx, g.y + 150);
+        });
+
+        // 3. UI WIDGET BADGES (Top Right: x=836, y=48, w=396, h=380)
+        {
+          // Widget 1: Audio Visualizer Card
+          const wx = 836, wy = 48, ww = 396, wh = 176;
+          roundRect(wx, wy, ww, wh, 20);
+          ctx.fillStyle = '#171c26';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#313a4d';
+          ctx.stroke();
+
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = 'bold 12px Inter, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText('SYNTHWAVE MASTER BUS', wx + 24, wy + 34);
+
+          const bars = [34, 62, 95, 78, 110, 88, 52, 98, 116, 74, 46, 84, 102, 66, 40, 72];
+          bars.forEach((bh, i) => {
+            const bx = wx + 24 + i * 22;
+            const by = wy + 152 - bh;
+            const bGrad = ctx.createLinearGradient(bx, by, bx, wy + 152);
+            bGrad.addColorStop(0, '#22d3ee');
+            bGrad.addColorStop(1, '#6366f1');
+            roundRect(bx, by, 14, bh, 4);
+            ctx.fillStyle = bGrad;
+            ctx.fill();
+          });
+
+          // Widget 2: Status Notification Pill Card
+          const wy2 = 252;
+          roundRect(wx, wy2, ww, wh, 20);
+          ctx.fillStyle = '#171c26';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#313a4d';
+          ctx.stroke();
+
+          roundRect(wx + 24, wy2 + 28, 348, 52, 14);
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+          ctx.fill();
+          ctx.strokeStyle = '#10b981';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(wx + 52, wy2 + 54, 10, 0, Math.PI * 2);
+          ctx.fillStyle = '#10b981';
+          ctx.fill();
+
+          ctx.fillStyle = '#ecfdf5';
+          ctx.font = 'bold 14px Inter, sans-serif';
+          ctx.fillText('BUILD PIPELINE VERIFIED', wx + 74, wy2 + 59);
+
+          roundRect(wx + 24, wy2 + 96, 348, 52, 14);
+          ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
+          ctx.fill();
+          ctx.strokeStyle = '#f59e0b';
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(wx + 52, wy2 + 122, 10, 0, Math.PI * 2);
+          ctx.fillStyle = '#f59e0b';
+          ctx.fill();
+
+          ctx.fillStyle = '#fffbeb';
+          ctx.font = 'bold 14px Inter, sans-serif';
+          ctx.fillText('4 SPRITE ZONES QUEUED', wx + 74, wy2 + 127);
+        }
+
+        // 4. FOUR PIXEL-ART BIOME TILES (Bottom Row: y=472, h=280, w=272 each)
+        const biomes = [
+          { x: 48,  sky1: '#064e3b', sky2: '#10b981', ground: '#065f46', accent: '#6ee7b7', label: 'CYBER FOREST' },
+          { x: 352, sky1: '#1e1b4b', sky2: '#4f46e5', ground: '#312e81', accent: '#f472b6', label: 'NEON DISTRICT' },
+          { x: 656, sky1: '#7c2d12', sky2: '#f97316', ground: '#9a3412', accent: '#fde047', label: 'SOLAR DUNES' },
+          { x: 960, sky1: '#164e63', sky2: '#06b6d4', ground: '#155e75', accent: '#bae6fd', label: 'GLACIER PEAK' },
+        ];
+
+        biomes.forEach((b, idx) => {
+          const w = 272, h = 280;
+          ctx.save();
+          roundRect(b.x, 472, w, h, 20);
+          ctx.clip();
+
+          // Sky gradient
+          const sGrad = ctx.createLinearGradient(b.x, 472, b.x, 472 + h);
+          sGrad.addColorStop(0, b.sky1);
+          sGrad.addColorStop(1, b.sky2);
+          ctx.fillStyle = sGrad;
+          ctx.fillRect(b.x, 472, w, h);
+
+          // Retro Sun / Moon
+          ctx.beginPath();
+          ctx.arc(b.x + 195, 472 + 78, 34, 0, Math.PI * 2);
+          ctx.fillStyle = b.accent;
+          ctx.fill();
+
+          // Crisp Pixel Blocks Landscape
+          const blockSize = 16;
+          for (let col = 0; col < w / blockSize; col++) {
+            const ridge = Math.floor(Math.sin(col * 0.6 + idx * 1.7) * 2 + 5);
+            for (let row = 0; row < ridge; row++) {
+              ctx.fillStyle = row === ridge - 1 ? b.accent : b.ground;
+              ctx.fillRect(
+                b.x + col * blockSize,
+                472 + h - (row + 1) * blockSize,
+                blockSize - 1,
+                blockSize - 1
+              );
+            }
+          }
+
+          // Top Pill Tag
+          roundRect(b.x + 16, 472 + 16, 148, 28, 8);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+          ctx.fill();
+          ctx.fillStyle = '#f8fafc';
+          ctx.font = 'bold 11px monospace';
+          ctx.textAlign = 'left';
+          ctx.fillText(b.label, b.x + 28, 472 + 34);
+
+          ctx.restore();
+
+          // Outer Border
+          roundRect(b.x, 472, w, h, 20);
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+          ctx.stroke();
+        });
+
+        loadSourceImage(canvas, 'sample_sprite_collage', true);
+        showToast('Sample sprite & UI collage loaded with 3 starter zones!', 'success');
+      }
+
+      /* -------------------------------------------------------------------
+       * 5. ZOOM & VIEWPORT SCALING
+       * ------------------------------------------------------------------- */
+      function setZoom(newZoom) {
+        if (!state.image) return;
+        state.zoom = clamp(newZoom, 0.08, 16);
+
+        const displayW = Math.round(state.imgWidth * state.zoom);
+        const displayH = Math.round(state.imgHeight * state.zoom);
+
+        els.cropStage.style.width = `${displayW}px`;
+        els.cropStage.style.height = `${displayH}px`;
+        els.mainCanvas.style.width = `${displayW}px`;
+        els.mainCanvas.style.height = `${displayH}px`;
+
+        // Toggle pixelated rendering when zoomed past 100%
+        if (state.zoom > 1) {
+          els.mainCanvas.classList.add('pixelated-canvas');
+        } else {
+          els.mainCanvas.classList.remove('pixelated-canvas');
+        }
+
+        els.zoomReadout.textContent = `${Math.round(state.zoom * 100)}%`;
+        updatePixelGridPattern();
+        syncZoneOverlays();
+      }
+
+      function fitZoomToViewport() {
+        if (!state.image) return;
+        const rect = els.workspaceViewport.getBoundingClientRect();
+        const padX = window.innerWidth < 640 ? 40 : 96;
+        const padY = 96;
+        const availW = Math.max(160, rect.width - padX);
+        const availH = Math.max(160, rect.height - padY);
+        const fitScale = Math.min(availW / state.imgWidth, availH / state.imgHeight, 1.5);
+        setZoom(Math.max(0.1, Math.round(fitScale * 100) / 100));
+      }
+
+      function stepZoom(direction) {
+        if (!state.image) return;
+        if (direction > 0) {
+          const next = ZOOM_STEPS.find(z => z > state.zoom + 0.01);
+          setZoom(next || state.zoom * 1.25);
+        } else {
+          const prev = [...ZOOM_STEPS].reverse().find(z => z < state.zoom - 0.01);
+          setZoom(prev || state.zoom * 0.8);
+        }
+      }
+
+      function updatePixelGridPattern() {
+        if (!state.showPixelGrid || !state.image) {
+          els.pixelGridOverlay.classList.add('hidden');
+          return;
+        }
+        els.pixelGridOverlay.classList.remove('hidden');
+        // Adaptive grid step so lines never turn into an opaque wall when zoomed far out
+        let step = state.zoom;
+        while (step < 6) {
+          step *= 2;
+        }
+        els.pixelGridPattern.setAttribute('width', step);
+        els.pixelGridPattern.setAttribute('height', step);
+        const path = els.pixelGridPattern.querySelector('path');
+        path.setAttribute('d', `M ${step} 0 L 0 0 0 ${step}`);
+      }
+
+      /* -------------------------------------------------------------------
+       * 6. CROP ZONE CRUD OPERATIONS
+       * ------------------------------------------------------------------- */
+      function normalizeZoneBounds(zone) {
+        if (!state.image) return zone;
+        let x = snapVal(zone.x);
+        let y = snapVal(zone.y);
+        let w = snapVal(zone.w);
+        let h = snapVal(zone.h);
+
+        w = clamp(w, 1, state.imgWidth);
+        h = clamp(h, 1, state.imgHeight);
+        x = clamp(x, 0, Math.max(0, state.imgWidth - w));
+        y = clamp(y, 0, Math.max(0, state.imgHeight - h));
+
+        zone.x = x;
+        zone.y = y;
+        zone.w = w;
+        zone.h = h;
+        return zone;
+      }
+
+      function createCropZone(opts = {}) {
+        if (!state.image) return null;
+        const idx = state.nextZoneCounter++;
+        const defaultW = Math.max(16, Math.round(state.imgWidth * 0.25));
+        const defaultH = Math.max(16, Math.round(state.imgHeight * 0.25));
+        const offset = ((idx - 1) % 6) * 20;
+
+        const zone = normalizeZoneBounds({
+          id: generateId(),
+          name: opts.name || formatZoneName(idx),
+          x: opts.x !== undefined ? opts.x : Math.round((state.imgWidth - defaultW) / 2) + offset,
+          y: opts.y !== undefined ? opts.y : Math.round((state.imgHeight - defaultH) / 2) + offset,
+          w: opts.w !== undefined ? opts.w : defaultW,
+          h: opts.h !== undefined ? opts.h : defaultH,
+          colorIndex: (idx - 1) % ZONE_PALETTE.length,
+        });
+
+        state.zones.push(zone);
+        state.selectedZoneId = zone.id;
+        renderAll();
+        return zone;
+      }
+
+      function duplicateCropZone(zoneId) {
+        const src = state.zones.find(z => z.id === zoneId);
+        if (!src) return;
+        const nudge = Math.min(24, Math.max(8, Math.round(src.w * 0.1)));
+        let newX = src.x + nudge;
+        let newY = src.y + nudge;
+        if (newX + src.w > state.imgWidth) newX = Math.max(0, src.x - nudge);
+        if (newY + src.h > state.imgHeight) newY = Math.max(0, src.y - nudge);
+
+        const copy = createCropZone({
+          name: `${src.name}_copy`,
+          x: newX,
+          y: newY,
+          w: src.w,
+          h: src.h,
+        });
+        if (copy) {
+          selectZone(copy.id);
+          showToast(`Duplicated "${src.name}"`, 'info');
+        }
+      }
+
+      function deleteCropZone(zoneId) {
+        const idx = state.zones.findIndex(z => z.id === zoneId);
+        if (idx === -1) return;
+        state.zones.splice(idx, 1);
+        if (state.selectedZoneId === zoneId) {
+          const fallback = state.zones[idx] || state.zones[idx - 1] || null;
+          state.selectedZoneId = fallback ? fallback.id : null;
+        }
+        renderAll();
+      }
+
+      function clearAllCropZones() {
+        state.zones = [];
+        state.selectedZoneId = null;
+        state.nextZoneCounter = 1;
+        els.btnConfirmClearAll.classList.add('hidden');
+        els.btnClearAll.classList.remove('hidden');
+        renderAll();
+        showToast('Cleared all crop zones.', 'info');
+      }
+
+      function selectZone(zoneId) {
+        if (state.selectedZoneId === zoneId) return;
+        state.selectedZoneId = zoneId;
+        syncZoneOverlays();
+        syncSidebarSelection();
+      }
+
+      /* -------------------------------------------------------------------
+       * 7. RENDERING: OVERLAY CROP BOXES & INSPECTOR SIDEBAR
+       * ------------------------------------------------------------------- */
+      function renderAll() {
+        renderZoneOverlays();
+        renderInspectorList();
+        updateExportButtonStates();
+      }
+
+      function updateExportButtonStates() {
+        const hasZones = state.image && state.zones.length > 0;
+        els.btnExportZipTop.disabled = !hasZones;
+        els.btnDownloadZipFooter.disabled = !hasZones;
+        els.btnDownloadIndividualAll.disabled = !hasZones;
+        els.btnClearAll.disabled = !hasZones;
+        els.zoneCountBadge.textContent = String(state.zones.length);
+      }
+
+      function renderZoneOverlays() {
+        els.cropZonesLayer.innerHTML = '';
+        if (!state.image) return;
+
+        const fragment = document.createDocumentFragment();
+        state.zones.forEach((zone) => {
+          const palette = ZONE_PALETTE[zone.colorIndex % ZONE_PALETTE.length];
+          const isSelected = zone.id === state.selectedZoneId;
+
+          const box = document.createElement('div');
+          box.className = `crop-zone ${isSelected ? 'selected' : ''}`;
+          box.dataset.zoneId = zone.id;
+          box.style.borderColor = palette.hex;
+          box.style.backgroundColor = palette.bg;
+          box.style.color = palette.hex;
+
+          // Rule-of-thirds guide lines
+          const guides = document.createElement('div');
+          guides.className = 'crop-zone-guides';
+          guides.innerHTML = `
+            <div style="position:absolute;left:33.33%;top:0;bottom:0;width:1px;background:${palette.hex};"></div>
+            <div style="position:absolute;left:66.66%;top:0;bottom:0;width:1px;background:${palette.hex};"></div>
+            <div style="position:absolute;top:33.33%;left:0;right:0;height:1px;background:${palette.hex};"></div>
+            <div style="position:absolute;top:66.66%;left:0;right:0;height:1px;background:${palette.hex};"></div>
+          `;
+          box.appendChild(guides);
+
+          // Floating Label Tag
+          const label = document.createElement('div');
+          label.className = 'crop-label';
+          label.style.backgroundColor = palette.hex;
+          label.innerHTML = `
+            <span class="zone-label-name">${escapeHtml(zone.name)}</span>
+            <span class="zone-label-dims font-mono opacity-80">${Math.round(zone.w)}×${Math.round(zone.h)}</span>
+          `;
+          box.appendChild(label);
+
+          // 8 Crisp Resize Handles
+          const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+          handles.forEach((dir) => {
+            const h = document.createElement('div');
+            h.className = `resize-handle handle-${dir}`;
+            h.dataset.handle = dir;
+            h.dataset.zoneId = zone.id;
+            box.appendChild(h);
+          });
+
+          positionZoneBoxElement(box, zone);
+          fragment.appendChild(box);
+        });
+
+        els.cropZonesLayer.appendChild(fragment);
+      }
+
+      function positionZoneBoxElement(boxEl, zone) {
+        const left = zone.x * state.zoom;
+        const top = zone.y * state.zoom;
+        const width = Math.max(2, zone.w * state.zoom);
+        const height = Math.max(2, zone.h * state.zoom);
+
+        boxEl.style.left = `${left}px`;
+        boxEl.style.top = `${top}px`;
+        boxEl.style.width = `${width}px`;
+        boxEl.style.height = `${height}px`;
+
+        // Move floating tag inside top-left if crop box is close to top edge of image
+        if (top < 26) {
+          boxEl.classList.add('label-inside');
+        } else {
+          boxEl.classList.remove('label-inside');
+        }
+
+        const nameEl = boxEl.querySelector('.zone-label-name');
+        const dimsEl = boxEl.querySelector('.zone-label-dims');
+        if (nameEl) nameEl.textContent = zone.name;
+        if (dimsEl) dimsEl.textContent = `${Math.round(zone.w)}×${Math.round(zone.h)}`;
+      }
+
+      function syncZoneOverlays() {
+        const boxes = els.cropZonesLayer.querySelectorAll('.crop-zone');
+        boxes.forEach((box) => {
+          const zone = state.zones.find(z => z.id === box.dataset.zoneId);
+          if (!zone) return;
+          if (zone.id === state.selectedZoneId) {
+            box.classList.add('selected');
+          } else {
+            box.classList.remove('selected');
+          }
+          positionZoneBoxElement(box, zone);
+        });
+      }
+
+      function syncSidebarSelection() {
+        const cards = els.zonesList.querySelectorAll('[data-card-zone-id]');
+        cards.forEach((card) => {
+          const isSelected = card.dataset.cardZoneId === state.selectedZoneId;
+          if (isSelected) {
+            card.classList.add('ring-1', 'ring-cyan-400/70', 'bg-studio-hover/80');
+            card.classList.remove('bg-studio-card');
+          } else {
+            card.classList.remove('ring-1', 'ring-cyan-400/70', 'bg-studio-hover/80');
+            card.classList.add('bg-studio-card');
+          }
+        });
+      }
+
+      function renderInspectorList() {
+        // Remove existing cards while preserving empty placeholder
+        els.zonesList.querySelectorAll('[data-card-zone-id]').forEach(el => el.remove());
+
+        if (state.zones.length === 0) {
+          els.inspectorEmpty.classList.remove('hidden');
+          return;
+        }
+        els.inspectorEmpty.classList.add('hidden');
+
+        const fragment = document.createDocumentFragment();
+        state.zones.forEach((zone) => {
+          const palette = ZONE_PALETTE[zone.colorIndex % ZONE_PALETTE.length];
+          const isSelected = zone.id === state.selectedZoneId;
+
+          const card = document.createElement('div');
+          card.dataset.cardZoneId = zone.id;
+          card.className = `rounded-xl border border-studio-border p-3 transition-colors ${isSelected ? 'ring-1 ring-cyan-400/70 bg-studio-hover/80' : 'bg-studio-card hover:border-studio-borderLight'}`;
+
+          card.innerHTML = `
+            <div class="flex items-start gap-2.5">
+              <!-- Live Cropped Thumbnail Preview -->
+              <div class="w-14 h-14 rounded-lg checkerboard-sm border border-studio-borderLight shrink-0 flex items-center justify-center overflow-hidden relative cursor-pointer" data-action="select" title="Click to focus zone">
+                <canvas class="zone-thumb-canvas max-w-full max-h-full block"></canvas>
+              </div>
+
+              <!-- Filename & Action Icons -->
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center gap-1.5 mb-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${palette.hex}"></span>
+                  <input
+                    type="text"
+                    value="${escapeHtml(zone.name)}"
+                    data-field="name"
+                    aria-label="Crop filename"
+                    class="w-full bg-studio-bg border border-studio-border focus:border-cyan-500 rounded-md px-2 py-1 text-xs font-semibold text-white focus:outline-none truncate"
+                  />
+                </div>
+
+                <div class="flex items-center justify-between gap-1">
+                  <span class="zone-card-summary text-[10px] font-mono text-slate-400 tabular-nums">${Math.round(zone.w)} × ${Math.round(zone.h)} px</span>
+
+                  <div class="flex items-center gap-1">
+                    <button type="button" data-action="duplicate" title="Duplicate Zone (Ctrl+D)" class="p-1.5 rounded-md bg-studio-bg hover:bg-studio-hover border border-studio-border text-slate-300 hover:text-white transition cursor-pointer">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                      </svg>
+                    </button>
+
+                    <button type="button" data-action="download" title="Download This Crop" class="p-1.5 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 hover:text-cyan-200 transition cursor-pointer">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                      </svg>
+                    </button>
+
+                    <button type="button" data-action="delete" title="Delete Crop Zone" class="p-1.5 rounded-md bg-studio-bg hover:bg-rose-500/20 border border-studio-border hover:border-rose-500/40 text-slate-400 hover:text-rose-400 transition cursor-pointer">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Exact Numeric Pixel Coordinates (X, Y, W, H) -->
+            <div class="grid grid-cols-4 gap-1.5 mt-2.5 pt-2.5 border-t border-studio-border/80">
+              <div>
+                <label class="block text-[9px] font-mono uppercase text-slate-500 mb-0.5">X</label>
+                <input type="number" data-field="x" value="${Math.round(zone.x)}" min="0" max="${state.imgWidth - 1}" class="w-full bg-studio-bg border border-studio-border focus:border-cyan-500 rounded px-1.5 py-1 text-[11px] font-mono text-slate-200 tabular-nums focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[9px] font-mono uppercase text-slate-500 mb-0.5">Y</label>
+                <input type="number" data-field="y" value="${Math.round(zone.y)}" min="0" max="${state.imgHeight - 1}" class="w-full bg-studio-bg border border-studio-border focus:border-cyan-500 rounded px-1.5 py-1 text-[11px] font-mono text-slate-200 tabular-nums focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[9px] font-mono uppercase text-slate-500 mb-0.5">W</label>
+                <input type="number" data-field="w" value="${Math.round(zone.w)}" min="1" max="${state.imgWidth}" class="w-full bg-studio-bg border border-studio-border focus:border-cyan-500 rounded px-1.5 py-1 text-[11px] font-mono text-slate-200 tabular-nums focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[9px] font-mono uppercase text-slate-500 mb-0.5">H</label>
+                <input type="number" data-field="h" value="${Math.round(zone.h)}" min="1" max="${state.imgHeight}" class="w-full bg-studio-bg border border-studio-border focus:border-cyan-500 rounded px-1.5 py-1 text-[11px] font-mono text-slate-200 tabular-nums focus:outline-none" />
+              </div>
+            </div>
+          `;
+
+          // Render thumbnail immediately
+          const thumbCanvas = card.querySelector('.zone-thumb-canvas');
+          drawZoneThumbnail(thumbCanvas, zone);
+
+          // Card event listeners
+          card.addEventListener('pointerdown', (e) => {
+            if (!e.target.closest('button') && !e.target.closest('input')) {
+              selectZone(zone.id);
+            }
+          });
+
+          card.querySelectorAll('button[data-action]').forEach((btn) => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const action = btn.dataset.action;
+              if (action === 'select') selectZone(zone.id);
+              if (action === 'duplicate') duplicateCropZone(zone.id);
+              if (action === 'download') downloadSingleZone(zone);
+              if (action === 'delete') deleteCropZone(zone.id);
+            });
+          });
+
+          // Live Filename Input
+          const nameInput = card.querySelector('input[data-field="name"]');
+          nameInput.addEventListener('focus', () => selectZone(zone.id));
+          nameInput.addEventListener('input', (e) => {
+            zone.name = e.target.value;
+            syncZoneOverlays();
+          });
+
+          // Live Numeric Coordinate Inputs
+          ['x', 'y', 'w', 'h'].forEach((prop) => {
+            const numInput = card.querySelector(`input[data-field="${prop}"]`);
+            numInput.addEventListener('focus', () => selectZone(zone.id));
+            numInput.addEventListener('change', (e) => {
+              const parsed = parseFloat(e.target.value);
+              if (!Number.isNaN(parsed)) {
+                zone[prop] = parsed;
+                normalizeZoneBounds(zone);
+              }
+              syncCardValues(card, zone);
+              syncZoneOverlays();
+            });
+          });
+
+          fragment.appendChild(card);
+        });
+
+        els.zonesList.appendChild(fragment);
+      }
+
+      function syncCardValues(card, zone) {
+        if (!card) return;
+        const summary = card.querySelector('.zone-card-summary');
+        if (summary) summary.textContent = `${Math.round(zone.w)} × ${Math.round(zone.h)} px`;
+
+        ['x', 'y', 'w', 'h'].forEach((prop) => {
+          const inp = card.querySelector(`input[data-field="${prop}"]`);
+          if (inp && document.activeElement !== inp) {
+            inp.value = Math.round(zone[prop]);
+          }
+        });
+
+        const thumbCanvas = card.querySelector('.zone-thumb-canvas');
+        if (thumbCanvas) drawZoneThumbnail(thumbCanvas, zone);
+      }
+
+      function scheduleLiveCardSync(zone) {
+        const card = els.zonesList.querySelector(`[data-card-zone-id="${zone.id}"]`);
+        if (!card) return;
+
+        // Immediately update numeric readouts
+        const summary = card.querySelector('.zone-card-summary');
+        if (summary) summary.textContent = `${Math.round(zone.w)} × ${Math.round(zone.h)} px`;
+        ['x', 'y', 'w', 'h'].forEach((prop) => {
+          const inp = card.querySelector(`input[data-field="${prop}"]`);
+          if (inp) inp.value = Math.round(zone[prop]);
+        });
+
+        // Throttle thumbnail canvas redraw to animation frame
+        if (!state.thumbRafPending) {
+          state.thumbRafPending = true;
+          requestAnimationFrame(() => {
+            state.thumbRafPending = false;
+            const thumbCanvas = card.querySelector('.zone-thumb-canvas');
+            if (thumbCanvas) drawZoneThumbnail(thumbCanvas, zone);
+          });
+        }
+      }
+
+      function drawZoneThumbnail(canvas, zone) {
+        if (!state.image || !canvas) return;
+        const maxSide = 56;
+        const sw = Math.max(1, Math.round(zone.w));
+        const sh = Math.max(1, Math.round(zone.h));
+        const scale = Math.min(maxSide / sw, maxSide / sh, 2);
+
+        canvas.width = Math.max(1, Math.round(sw * scale));
+        canvas.height = Math.max(1, Math.round(sh * scale));
+
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.imageSmoothingEnabled = sw > maxSide || sh > maxSide;
+        ctx.drawImage(
+          state.image,
+          Math.round(zone.x),
+          Math.round(zone.y),
+          sw,
+          sh,
+          0,
+          0,
+          canvas.width,
+          canvas.height
+        );
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      /* -------------------------------------------------------------------
+       * 8. POINTER INTERACTIONS (DRAW NEW, MOVE, 8-HANDLE RESIZE, PAN)
+       * ------------------------------------------------------------------- */
+      function clientToImageCoords(clientX, clientY) {
+        const rect = els.cropStage.getBoundingClientRect();
+        const x = (clientX - rect.left) / state.zoom;
+        const y = (clientY - rect.top) / state.zoom;
+        return {
+          x: clamp(x, 0, state.imgWidth),
+          y: clamp(y, 0, state.imgHeight),
+        };
+      }
+
+      // Live Cursor Coordinate Readout
+      els.cropStage.addEventListener('pointermove', (e) => {
+        if (!state.image) return;
+        const pt = clientToImageCoords(e.clientX, e.clientY);
+        els.hudCursor.textContent = `X: ${Math.round(pt.x)}, Y: ${Math.round(pt.y)}`;
+      });
+
+      // Stage Pointer Down: Handles Resize, Zone Move, or Draw New Zone
+      els.cropStage.addEventListener('pointerdown', (e) => {
+        if (!state.image || e.button !== 0 || state.isSpacePressed) return;
+
+        // Close grid popover if open
+        els.gridPopover.classList.add('hidden');
+
+        const handleEl = e.target.closest('.resize-handle');
+        const zoneEl = e.target.closest('.crop-zone');
+
+        // Case A: Resizing via one of the 8 handles
+        if (handleEl) {
+          e.stopPropagation();
+          const zoneId = handleEl.dataset.zoneId;
+          const zone = state.zones.find(z => z.id === zoneId);
+          if (!zone) return;
+
+          selectZone(zoneId);
+          handleEl.setPointerCapture(e.pointerId);
+          state.interaction = {
+            type: 'resize',
+            pointerId: e.pointerId,
+            targetEl: handleEl,
+            zone,
+            handle: handleEl.dataset.handle,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            orig: { x: zone.x, y: zone.y, w: zone.w, h: zone.h },
+          };
+          return;
+        }
+
+        // Case B: Moving an existing crop zone
+        if (zoneEl) {
+          e.stopPropagation();
+          const zoneId = zoneEl.dataset.zoneId;
+          const zone = state.zones.find(z => z.id === zoneId);
+          if (!zone) return;
+
+          selectZone(zoneId);
+          zoneEl.setPointerCapture(e.pointerId);
+          state.interaction = {
+            type: 'move',
+            pointerId: e.pointerId,
+            targetEl: zoneEl,
+            zone,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            orig: { x: zone.x, y: zone.y, w: zone.w, h: zone.h },
+          };
+          return;
+        }
+
+        // Case C: Drawing a brand new crop zone on empty image canvas
+        const startPt = clientToImageCoords(e.clientX, e.clientY);
+        const snappedStartX = snapVal(startPt.x);
+        const snappedStartY = snapVal(startPt.y);
+
+        els.cropStage.setPointerCapture(e.pointerId);
+        state.interaction = {
+          type: 'draw',
+          pointerId: e.pointerId,
+          targetEl: els.cropStage,
+          startX: snappedStartX,
+          startY: snappedStartY,
+          zone: null,
+        };
+      });
+
+      // Global Pointer Move during active interaction
+      window.addEventListener('pointermove', (e) => {
+        const act = state.interaction;
+        if (!act || e.pointerId !== act.pointerId) return;
+
+        if (act.type === 'pan') {
+          els.workspaceViewport.scrollLeft = act.scrollLeft - (e.clientX - act.startClientX);
+          els.workspaceViewport.scrollTop = act.scrollTop - (e.clientY - act.startClientY);
+          return;
+        }
+
+        if (act.type === 'move') {
+          const dx = (e.clientX - act.startClientX) / state.zoom;
+          const dy = (e.clientY - act.startClientY) / state.zoom;
+          const newX = clamp(snapVal(act.orig.x + dx), 0, state.imgWidth - act.orig.w);
+          const newY = clamp(snapVal(act.orig.y + dy), 0, state.imgHeight - act.orig.h);
+
+          act.zone.x = newX;
+          act.zone.y = newY;
+          syncZoneOverlays();
+          scheduleLiveCardSync(act.zone);
+          return;
+        }
+
+        if (act.type === 'resize') {
+          const dx = (e.clientX - act.startClientX) / state.zoom;
+          const dy = (e.clientY - act.startClientY) / state.zoom;
+          const h = act.handle;
+
+          let left = act.orig.x;
+          let top = act.orig.y;
+          let right = act.orig.x + act.orig.w;
+          let bottom = act.orig.y + act.orig.h;
+
+          if (h.includes('w')) {
+            left = clamp(snapVal(act.orig.x + dx), 0, right - 1);
+          }
+          if (h.includes('e')) {
+            right = clamp(snapVal(act.orig.x + act.orig.w + dx), left + 1, state.imgWidth);
+          }
+          if (h.includes('n')) {
+            top = clamp(snapVal(act.orig.y + dy), 0, bottom - 1);
+          }
+          if (h.includes('s')) {
+            bottom = clamp(snapVal(act.orig.y + act.orig.h + dy), top + 1, state.imgHeight);
+          }
+
+          act.zone.x = left;
+          act.zone.y = top;
+          act.zone.w = Math.max(1, right - left);
+          act.zone.h = Math.max(1, bottom - top);
+
+          syncZoneOverlays();
+          scheduleLiveCardSync(act.zone);
+          return;
+        }
+
+        if (act.type === 'draw') {
+          const currPt = clientToImageCoords(e.clientX, e.clientY);
+          const currX = snapVal(currPt.x);
+          const currY = snapVal(currPt.y);
+
+          const x = Math.min(act.startX, currX);
+          const y = Math.min(act.startY, currY);
+          const w = Math.abs(currX - act.startX);
+          const h = Math.abs(currY - act.startY);
+
+          // Instantiate zone once user drags at least 3 image pixels
+          if (!act.zone && (w >= 3 || h >= 3)) {
+            act.zone = createCropZone({
+              x,
+              y,
+              w: Math.max(1, w),
+              h: Math.max(1, h),
+            });
+          } else if (act.zone) {
+            act.zone.x = x;
+            act.zone.y = y;
+            act.zone.w = Math.max(1, w);
+            act.zone.h = Math.max(1, h);
+            normalizeZoneBounds(act.zone);
+            syncZoneOverlays();
+            scheduleLiveCardSync(act.zone);
+          }
+        }
+      });
+
+      function endPointerInteraction(e) {
+        const act = state.interaction;
+        if (!act || e.pointerId !== act.pointerId) return;
+
+        if (act.targetEl && act.targetEl.hasPointerCapture && act.targetEl.hasPointerCapture(e.pointerId)) {
+          try {
+            act.targetEl.releasePointerCapture(e.pointerId);
+          } catch (_) {}
+        }
+
+        if (act.type === 'draw' && !act.zone) {
+          // Simple click on empty canvas deselects current zone
+          state.selectedZoneId = null;
+          syncZoneOverlays();
+          syncSidebarSelection();
+        } else if (act.zone) {
+          // Ensure final thumbnail is crisp
+          const card = els.zonesList.querySelector(`[data-card-zone-id="${act.zone.id}"]`);
+          if (card) syncCardValues(card, act.zone);
+        }
+
+        state.interaction = null;
+      }
+
+      window.addEventListener('pointerup', endPointerInteraction);
+      window.addEventListener('pointercancel', endPointerInteraction);
+
+      // Workspace Panning (Middle mouse button or Space + Left Drag)
+      els.workspaceViewport.addEventListener('pointerdown', (e) => {
+        if (e.button === 1 || (e.button === 0 && state.isSpacePressed)) {
+          e.preventDefault();
+          els.workspaceViewport.setPointerCapture(e.pointerId);
+          state.interaction = {
+            type: 'pan',
+            pointerId: e.pointerId,
+            targetEl: els.workspaceViewport,
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            scrollLeft: els.workspaceViewport.scrollLeft,
+            scrollTop: els.workspaceViewport.scrollTop,
+          };
+        }
+      });
+
+      // Ctrl/Cmd + Mouse Wheel Zoom
+      els.workspaceViewport.addEventListener('wheel', (e) => {
+        if (!state.image) return;
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          stepZoom(e.deltaY < 0 ? 1 : -1);
+        }
+      }, { passive: false });
+
+      /* -------------------------------------------------------------------
+       * 9. KEYBOARD SHORTCUTS (NUDGE, DELETE, DUPLICATE, ESCAPE, SPACE PAN)
+       * ------------------------------------------------------------------- */
+      window.addEventListener('keydown', (e) => {
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        const isTyping = activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA';
+
+        if (e.code === 'Space' && !isTyping) {
+          state.isSpacePressed = true;
+          els.cropStage.style.cursor = 'grab';
+        }
+
+        if (e.key === 'Escape') {
+          els.gridPopover.classList.add('hidden');
+          if (!isTyping && state.selectedZoneId) {
+            state.selectedZoneId = null;
+            syncZoneOverlays();
+            syncSidebarSelection();
+          }
+          return;
+        }
+
+        if (isTyping || !state.image) return;
+
+        // Ctrl/Cmd + D: Duplicate selected crop zone
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
+          if (state.selectedZoneId) {
+            e.preventDefault();
+            duplicateCropZone(state.selectedZoneId);
+          }
+          return;
+        }
+
+        // Delete / Backspace: Remove selected crop zone
+        if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedZoneId) {
+          e.preventDefault();
+          deleteCropZone(state.selectedZoneId);
+          return;
+        }
+
+        // Arrow Keys: Nudge selected crop zone by 1px (or 10px with Shift)
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && state.selectedZoneId) {
+          e.preventDefault();
+          const zone = state.zones.find(z => z.id === state.selectedZoneId);
+          if (!zone) return;
+
+          const step = e.shiftKey ? 10 : 1;
+          if (e.key === 'ArrowLeft') zone.x -= step;
+          if (e.key === 'ArrowRight') zone.x += step;
+          if (e.key === 'ArrowUp') zone.y -= step;
+          if (e.key === 'ArrowDown') zone.y += step;
+
+          normalizeZoneBounds(zone);
+          syncZoneOverlays();
+          const card = els.zonesList.querySelector(`[data-card-zone-id="${zone.id}"]`);
+          if (card) syncCardValues(card, zone);
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+          state.isSpacePressed = false;
+          els.cropStage.style.cursor = 'crosshair';
+        }
+      });
+
+      /* -------------------------------------------------------------------
+       * 10. GRID SPLIT QUICK-GENERATOR
+       * ------------------------------------------------------------------- */
+      function updateGridPreviewInfo() {
+        const rows = clamp(parseInt(els.gridRows.value, 10) || 1, 1, 32);
+        const cols = clamp(parseInt(els.gridCols.value, 10) || 1, 1, 32);
+        const pad = clamp(parseInt(els.gridPadding.value, 10) || 0, 0, 500);
+        const total = rows * cols;
+
+        if (state.image) {
+          const usableW = Math.max(1, state.imgWidth - pad * 2);
+          const usableH = Math.max(1, state.imgHeight - pad * 2);
+          const cellW = Math.max(1, Math.floor(usableW / cols));
+          const cellH = Math.max(1, Math.floor(usableH / rows));
+          els.gridPreviewInfo.textContent = `${total} zones (${cellW} × ${cellH} px)`;
+        } else {
+          els.gridPreviewInfo.textContent = `${total} zones`;
+        }
+      }
+
+      function applyGridSplit() {
+        if (!state.image) return;
+        const rows = clamp(parseInt(els.gridRows.value, 10) || 1, 1, 32);
+        const cols = clamp(parseInt(els.gridCols.value, 10) || 1, 1, 32);
+        const pad = clamp(parseInt(els.gridPadding.value, 10) || 0, 0, Math.floor(Math.min(state.imgWidth, state.imgHeight) / 2) - 1);
+
+        if (els.gridReplaceExisting.checked) {
+          state.zones = [];
+          state.selectedZoneId = null;
+          state.nextZoneCounter = 1;
+        }
+
+        const usableW = Math.max(1, state.imgWidth - pad * 2);
+        const usableH = Math.max(1, state.imgHeight - pad * 2);
+        const cellW = usableW / cols;
+        const cellH = usableH / rows;
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const x = Math.round(pad + c * cellW);
+            const y = Math.round(pad + r * cellH);
+            const nextX = Math.round(pad + (c + 1) * cellW);
+            const nextY = Math.round(pad + (r + 1) * cellH);
+            const w = Math.max(1, nextX - x);
+            const h = Math.max(1, nextY - y);
+
+            createCropZone({
+              x,
+              y,
+              w,
+              h,
+              name: `tile_r${r + 1}_c${c + 1}`,
+            });
+          }
+        }
+
+        els.gridPopover.classList.add('hidden');
+        showToast(`Generated ${rows * cols} grid crop zones (${rows}×${cols}).`, 'success');
+      }
+
+      /* -------------------------------------------------------------------
+       * 11. NATIVE-RESOLUTION EXPORT ENGINE (SINGLE, BATCH & JSZIP)
+       * ------------------------------------------------------------------- */
+      function renderZoneToBlob(zone, mimeType, quality) {
+        return new Promise((resolve, reject) => {
+          try {
+            const sx = Math.max(0, Math.round(zone.x));
+            const sy = Math.max(0, Math.round(zone.y));
+            const sw = Math.max(1, Math.min(state.imgWidth - sx, Math.round(zone.w)));
+            const sh = Math.max(1, Math.min(state.imgHeight - sy, Math.round(zone.h)));
+
+            const offscreen = document.createElement('canvas');
+            offscreen.width = sw;
+            offscreen.height = sh;
+            const ctx = offscreen.getContext('2d');
+
+            // Preserve pixel-exact fidelity with zero interpolation blur
+            ctx.imageSmoothingEnabled = false;
+
+            // JPEG lacks alpha channel; composite onto crisp white rather than black
+            if (mimeType === 'image/jpeg') {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, sw, sh);
+            }
+
+            ctx.drawImage(state.image, sx, sy, sw, sh, 0, 0, sw, sh);
+
+            offscreen.toBlob(
+              (blob) => {
+                if (blob) resolve(blob);
+                else reject(new Error('Canvas toBlob returned null'));
+              },
+              mimeType,
+              quality
+            );
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }
+
+      async function downloadSingleZone(zone) {
+        if (!state.image || !zone) return;
+        const ext = getExtensionForMime(state.exportFormat);
+        const filename = `${sanitizeFilename(zone.name)}.${ext}`;
+        try {
+          const blob = await renderZoneToBlob(zone, state.exportFormat, state.exportQuality);
+          triggerBlobDownload(blob, filename);
+          showToast(`Exported ${filename}`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast(`Failed to export ${filename}`, 'error');
+        }
+      }
+
+      async function downloadAllIndividually() {
+        if (!state.image || state.zones.length === 0) return;
+        const ext = getExtensionForMime(state.exportFormat);
+        const usedNames = new Set();
+
+        showToast(`Downloading ${state.zones.length} files individually...`, 'info');
+
+        for (let i = 0; i < state.zones.length; i++) {
+          const zone = state.zones[i];
+          let base = sanitizeFilename(zone.name);
+          let candidate = `${base}.${ext}`;
+          let counter = 2;
+          while (usedNames.has(candidate.toLowerCase())) {
+            candidate = `${base}_${counter++}.${ext}`;
+          }
+          usedNames.add(candidate.toLowerCase());
+
+          const blob = await renderZoneToBlob(zone, state.exportFormat, state.exportQuality);
+          triggerBlobDownload(blob, candidate);
+
+          // Small stagger prevents browser download throttling on multi-file triggers
+          if (i < state.zones.length - 1) {
+            await new Promise(r => setTimeout(r, 180));
+          }
+        }
+      }
+
+      async function downloadAllAsZip() {
+        if (!state.image || state.zones.length === 0) return;
+        if (typeof JSZip === 'undefined') {
+          showToast('JSZip library failed to load. Check internet connection.', 'error');
+          return;
+        }
+
+        const zip = new JSZip();
+        const ext = getExtensionForMime(state.exportFormat);
+        const usedNames = new Set();
+
+        const origTopText = els.btnExportZipTop.innerHTML;
+        const origFooterText = els.btnDownloadZipFooter.innerHTML;
+        els.btnExportZipTop.disabled = true;
+        els.btnDownloadZipFooter.disabled = true;
+        els.btnDownloadZipFooter.textContent = 'Packaging ZIP...';
+
+        try {
+          for (const zone of state.zones) {
+            let base = sanitizeFilename(zone.name);
+            let candidate = `${base}.${ext}`;
+            let counter = 2;
+            while (usedNames.has(candidate.toLowerCase())) {
+              candidate = `${base}_${counter++}.${ext}`;
+            }
+            usedNames.add(candidate.toLowerCase());
+
+            const blob = await renderZoneToBlob(zone, state.exportFormat, state.exportQuality);
+            zip.file(candidate, blob);
+          }
+
+          const zipBlob = await zip.generateAsync({ type: 'blob' });
+          const zipFilename = `${state.imageName || 'crops'}_slices.zip`;
+          triggerBlobDownload(zipBlob, zipFilename);
+          showToast(`Exported ${state.zones.length} crops to ${zipFilename}`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('Error generating ZIP archive.', 'error');
+        } finally {
+          els.btnExportZipTop.innerHTML = origTopText;
+          els.btnDownloadZipFooter.innerHTML = origFooterText;
+          updateExportButtonStates();
+        }
+      }
+
+      /* -------------------------------------------------------------------
+       * 12. EVENT WIRING & INITIALIZATION
+       * ------------------------------------------------------------------- */
+      // Upload triggers
+      [els.btnUpload, els.btnEmptyUpload].forEach(btn => {
+        btn.addEventListener('click', () => els.fileInput.click());
+      });
+
+      els.fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+          e.target.value = '';
+        }
+      });
+
+      // Sample triggers
+      [els.btnSample, els.btnEmptySample].forEach(btn => {
+        btn.addEventListener('click', generateSampleCollage);
+      });
+
+      // Drag & Drop anywhere on window
+      let dragDepth = 0;
+      window.addEventListener('dragenter', (e) => {
+        if (e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files')) {
+          dragDepth++;
+          els.globalDragOverlay.classList.remove('hidden');
+        }
+      });
+
+      window.addEventListener('dragleave', (e) => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+          els.globalDragOverlay.classList.add('hidden');
+        }
+      });
+
+      window.addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        els.globalDragOverlay.classList.add('hidden');
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFileUpload(e.dataTransfer.files[0]);
+        }
+      });
+
+      // Add Crop Zone button
+      els.btnAddZone.addEventListener('click', () => {
+        const z = createCropZone();
+        if (z) showToast(`Added "${z.name}" (${z.w}×${z.h}px)`, 'info');
+      });
+
+      // Grid Split Popover
+      els.btnGridSplit.addEventListener('click', () => {
+        updateGridPreviewInfo();
+        els.gridPopover.classList.toggle('hidden');
+      });
+      els.btnCloseGridPopover.addEventListener('click', () => {
+        els.gridPopover.classList.add('hidden');
+      });
+      [els.gridRows, els.gridCols, els.gridPadding].forEach(inp => {
+        inp.addEventListener('input', updateGridPreviewInfo);
+      });
+      els.btnApplyGrid.addEventListener('click', applyGridSplit);
+
+      // Zoom controls
+      els.btnZoomIn.addEventListener('click', () => stepZoom(1));
+      els.btnZoomOut.addEventListener('click', () => stepZoom(-1));
+      els.btnZoom100.addEventListener('click', () => setZoom(1));
+      els.btnZoomFit.addEventListener('click', fitZoomToViewport);
+
+      // Pixel Grid & Snap toggles
+      els.btnToggleGrid.addEventListener('click', () => {
+        state.showPixelGrid = !state.showPixelGrid;
+        els.btnToggleGrid.dataset.active = String(state.showPixelGrid);
+        if (state.showPixelGrid) {
+          els.btnToggleGrid.className = 'inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/40 text-[11px] font-medium text-cyan-300 transition cursor-pointer';
+        } else {
+          els.btnToggleGrid.className = 'inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border text-[11px] font-medium text-slate-400 transition cursor-pointer';
+        }
+        updatePixelGridPattern();
+      });
+
+      els.btnToggleSnap.addEventListener('click', () => {
+        state.snapToPixel = !state.snapToPixel;
+        els.btnToggleSnap.dataset.active = String(state.snapToPixel);
+        if (state.snapToPixel) {
+          els.btnToggleSnap.className = 'inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-500/40 text-[11px] font-medium text-cyan-300 transition cursor-pointer';
+          state.zones.forEach(normalizeZoneBounds);
+          renderAll();
+        } else {
+          els.btnToggleSnap.className = 'inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-studio-card hover:bg-studio-hover border border-studio-border text-[11px] font-medium text-slate-400 transition cursor-pointer';
+        }
+      });
+
+      // Format & Quality controls
+      function syncFormatUI(newFormat) {
+        state.exportFormat = newFormat;
+        els.exportFormat.value = newFormat;
+        els.exportFormatMobile.value = newFormat;
+        if (newFormat === 'image/png') {
+          els.qualityControl.classList.add('hidden');
+          els.qualityControl.classList.remove('flex');
+        } else {
+          els.qualityControl.classList.remove('hidden');
+          els.qualityControl.classList.add('flex');
+        }
+      }
+
+      els.exportFormat.addEventListener('change', (e) => syncFormatUI(e.target.value));
+      els.exportFormatMobile.addEventListener('change', (e) => syncFormatUI(e.target.value));
+
+      els.exportQuality.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value, 10);
+        state.exportQuality = val / 100;
+        els.qualityValue.textContent = `${val}%`;
+      });
+
+      // Export actions
+      els.btnExportZipTop.addEventListener('click', downloadAllAsZip);
+      els.btnDownloadZipFooter.addEventListener('click', downloadAllAsZip);
+      els.btnDownloadIndividualAll.addEventListener('click', downloadAllIndividually);
+
+      // Clear All with safe two-step inline confirmation
+      let clearConfirmTimeout = null;
+      els.btnClearAll.addEventListener('click', () => {
+        els.btnClearAll.classList.add('hidden');
+        els.btnConfirmClearAll.classList.remove('hidden');
+        clearTimeout(clearConfirmTimeout);
+        clearConfirmTimeout = setTimeout(() => {
+          els.btnConfirmClearAll.classList.add('hidden');
+          els.btnClearAll.classList.remove('hidden');
+        }, 3500);
+      });
+
+      els.btnConfirmClearAll.addEventListener('click', () => {
+        clearTimeout(clearConfirmTimeout);
+        clearAllCropZones();
+      });
+
+      // Mobile Sidebar Drawer Toggle
+      els.btnToggleSidebar.addEventListener('click', () => {
+        els.inspectorSidebar.classList.toggle('translate-x-full');
+      });
+
+      // Keep stage fit responsive on window resize if at initial fit
+      window.addEventListener('resize', () => {
+        if (state.image) {
+          syncZoneOverlays();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

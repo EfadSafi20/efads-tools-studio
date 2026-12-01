@@ -1,0 +1,2260 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rectify — 4-Point Perspective Fixer</title>
+  <!-- Inter Font for crisp UI legibility -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Configure Tailwind with class-based dark mode and Inter font family
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+</head>
+<body class="font-sans antialiased bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col selection:bg-indigo-500 selection:text-white transition-colors duration-200">
+
+  <!-- Hidden File Input for Image Upload -->
+  <input id="fileInput" type="file" accept="image/*" class="hidden" />
+
+  <!-- Global Drag-and-Drop Overlay -->
+  <div id="dropOverlay" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-6">
+    <div class="border-2 border-dashed border-indigo-400 rounded-3xl bg-slate-900/90 px-10 py-14 text-center max-w-md w-full shadow-2xl">
+      <div class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-indigo-500/20 text-indigo-400">
+        <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      </div>
+      <h2 class="text-xl font-semibold text-white">Drop your image anywhere</h2>
+      <p class="mt-2 text-sm text-slate-400">Supports PNG, JPG, WebP, and clipboard screenshots</p>
+    </div>
+  </div>
+
+  <!-- Toast Notification Banner (replaces alert/confirm) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full px-4 sm:px-0"></div>
+
+  <!-- Full-Screen Result Lightbox Modal -->
+  <div id="lightboxModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/90 backdrop-blur-md p-4 sm:p-8">
+    <div class="relative flex flex-col max-w-5xl w-full max-h-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="flex items-center justify-between px-5 py-3.5 border-b border-slate-200 dark:border-slate-800">
+        <div class="flex items-center gap-3">
+          <h3 class="text-sm font-semibold">Full-Resolution Preview</h3>
+          <span id="lightboxDims" class="text-xs font-medium px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"></span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="lightboxDownloadBtn" type="button" class="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3.5 py-2 transition">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Download
+          </button>
+          <button id="closeLightboxBtn" type="button" class="rounded-xl p-2 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition" aria-label="Close preview">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="flex-1 overflow-auto p-4 sm:p-6 flex items-center justify-center bg-slate-100 dark:bg-slate-950/60">
+        <canvas id="lightboxCanvas" class="max-w-full max-h-[75vh] w-auto h-auto rounded-lg shadow-xl"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Identity -->
+      <div class="flex items-center gap-3">
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-500 text-white shadow-lg shadow-indigo-500/20">
+          <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7l16-3-2 16-14-2V7z" />
+            <circle cx="4" cy="7" r="1.5" fill="currentColor" />
+            <circle cx="20" cy="4" r="1.5" fill="currentColor" />
+            <circle cx="18" cy="20" r="1.5" fill="currentColor" />
+            <circle cx="4" cy="18" r="1.5" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight leading-none">Rectify</h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">4-Point Perspective Fixer</p>
+        </div>
+      </div>
+
+      <!-- Primary Toolbar Actions -->
+      <div class="flex items-center gap-2 sm:gap-2.5 flex-wrap">
+        <!-- Sample Selector -->
+        <div class="flex items-center rounded-xl bg-slate-100 dark:bg-slate-900 p-1 border border-slate-200 dark:border-slate-800">
+          <span class="hidden xl:inline text-[11px] font-medium text-slate-500 dark:text-slate-400 px-2">Samples:</span>
+          <button data-sample="poster" type="button" class="sample-btn rounded-lg px-2.5 py-1.5 text-xs font-medium transition">Poster</button>
+          <button data-sample="whiteboard" type="button" class="sample-btn rounded-lg px-2.5 py-1.5 text-xs font-medium transition">Whiteboard</button>
+          <button data-sample="blueprint" type="button" class="sample-btn rounded-lg px-2.5 py-1.5 text-xs font-medium transition">Blueprint</button>
+        </div>
+
+        <!-- Upload Button -->
+        <button id="uploadBtn" type="button" class="inline-flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white text-xs sm:text-sm font-semibold px-3.5 sm:px-4 py-2.5 shadow-sm shadow-indigo-500/20 transition">
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          <span>Upload Image</span>
+        </button>
+
+        <!-- Theme Toggle -->
+        <button id="themeToggleBtn" type="button" class="rounded-xl p-2.5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Toggle Light/Dark Mode" aria-label="Toggle Theme">
+          <svg id="sunIcon" class="h-4 w-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+          </svg>
+          <svg id="moonIcon" class="h-4 w-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile View Switcher (visible below lg breakpoint) -->
+  <div class="lg:hidden px-4 pt-4 max-w-[1600px] w-full mx-auto">
+    <div class="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-200/70 dark:bg-slate-900 p-1 border border-slate-200 dark:border-slate-800">
+      <button id="mobileTabSource" type="button" class="rounded-xl py-2.5 text-xs font-semibold transition bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm">
+        1. Define 4 Points
+      </button>
+      <button id="mobileTabResult" type="button" class="rounded-xl py-2.5 text-xs font-semibold transition text-slate-600 dark:text-slate-400">
+        2. Fixed Result & Export
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Studio Workspace -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+
+    <!-- LEFT COLUMN: Interactive 4-Point Source Editor -->
+    <section id="sourcePanel" class="lg:col-span-7 xl:col-span-8 flex flex-col gap-3.5">
+      <!-- Editor Card -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 shadow-sm overflow-hidden flex flex-col">
+        <!-- Editor Top Bar -->
+        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <span class="inline-flex h-2.5 w-2.5 rounded-full bg-indigo-500"></span>
+            <h2 class="text-sm font-semibold">Source Image & Corner Handles</h2>
+            <span id="sourceDimsBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"></span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
+            Drag corners · Arrow keys nudge 1px · Paste image with <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[10px]">Ctrl+V</kbd>
+          </p>
+        </div>
+
+        <!-- Interactive Canvas Viewport -->
+        <div id="sourceCanvasWrapper" class="relative w-full h-[54vh] sm:h-[60vh] lg:h-[66vh] min-h-[340px] bg-slate-100 dark:bg-slate-950/90 select-none overflow-hidden">
+          <!-- Main Source Interactive Canvas -->
+          <canvas id="sourceCanvas" class="block w-full h-full touch-none cursor-crosshair"></canvas>
+
+          <!-- Floating Precision Magnifier Loupe (shown while dragging a corner) -->
+          <div id="loupeContainer" class="pointer-events-none absolute top-4 left-4 z-20 hidden rounded-full p-1 bg-slate-900/90 ring-2 ring-indigo-400 shadow-2xl">
+            <canvas id="loupeCanvas" width="128" height="128" class="block w-32 h-32 rounded-full"></canvas>
+            <div id="loupeLabel" class="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white shadow">
+              TL
+            </div>
+          </div>
+
+          <!-- Concave / Self-Intersecting Quad Warning Pill -->
+          <div id="convexWarning" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 rounded-full bg-amber-500/95 text-slate-950 px-4 py-1.5 text-xs font-semibold shadow-lg">
+            <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+            <span>Corners overlap — drag points into a convex quadrilateral</span>
+          </div>
+        </div>
+
+        <!-- Source Tools Footer Bar -->
+        <div class="px-3.5 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/90 flex flex-wrap items-center justify-between gap-2">
+          <!-- Left Tool Buttons -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button id="toggleGridBtn" type="button" class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/20 transition">
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16M9 3v18M15 3v18" />
+              </svg>
+              <span>Grid: On</span>
+            </button>
+
+            <button id="rotateCornersBtn" type="button" class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition" title="Cycle corner assignments 90° clockwise">
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>Rotate 90°</span>
+            </button>
+
+            <button id="sortCornersBtn" type="button" class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition" title="Automatically order points TL → TR → BR → BL">
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12" />
+              </svg>
+              <span>Auto-Order</span>
+            </button>
+
+            <button id="resetCornersBtn" type="button" class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition">
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3" />
+              </svg>
+              <span>Reset</span>
+            </button>
+          </div>
+
+          <!-- Selected Corner Coordinates Readout -->
+          <div id="coordReadout" class="text-[11px] font-mono text-slate-500 dark:text-slate-400 px-2">
+            Selected: TL (0, 0)
+          </div>
+        </div>
+      </div>
+
+      <!-- Corner Legend & Fine Nudge Pad for Touch/Precision -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">Active Corner:</span>
+          <button data-corner="0" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
+            <span class="h-2.5 w-2.5 rounded-full bg-indigo-500"></span> 1 · TL
+          </button>
+          <button data-corner="1" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
+            <span class="h-2.5 w-2.5 rounded-full bg-cyan-500"></span> 2 · TR
+          </button>
+          <button data-corner="2" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
+            <span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span> 3 · BR
+          </button>
+          <button data-corner="3" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
+            <span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span> 4 · BL
+          </button>
+        </div>
+
+        <!-- Micro-Nudge Buttons (great on mobile/touchscreens) -->
+        <div class="flex items-center gap-1">
+          <span class="text-[11px] text-slate-500 dark:text-slate-400 mr-1.5">Nudge 1px:</span>
+          <button data-nudge="-1,0" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge left">←</button>
+          <button data-nudge="0,-1" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge up">↑</button>
+          <button data-nudge="0,1" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge down">↓</button>
+          <button data-nudge="1,0" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge right">→</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: Live Perspective Output & Controls -->
+    <section id="resultPanel" class="hidden lg:flex lg:col-span-5 xl:col-span-4 flex-col gap-4">
+
+      <!-- Live Rectified Preview Card -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 shadow-sm overflow-hidden flex flex-col">
+        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500"></span>
+            <h2 class="text-sm font-semibold">Live Fixed Output</h2>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="outputDimsBadge" class="text-[11px] font-mono font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+              0 × 0 px
+            </span>
+            <button id="expandPreviewBtn" type="button" class="rounded-lg p-1.5 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition" title="Inspect Full Resolution" aria-label="Expand full resolution preview">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Output Canvas Display Box -->
+        <div class="relative w-full h-64 sm:h-72 bg-slate-100 dark:bg-slate-950/90 flex items-center justify-center p-4 overflow-hidden">
+          <canvas id="previewCanvas" class="max-w-full max-h-full w-auto h-auto rounded-lg shadow-lg ring-1 ring-black/10 dark:ring-white/10"></canvas>
+          <div id="previewInvalidState" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-slate-950/80 text-center p-6">
+            <p class="text-sm font-semibold text-amber-400">Invalid Quadrilateral</p>
+            <p class="text-xs text-slate-400 mt-1">Ensure the 4 corner handles do not cross each other.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Geometry & Aspect Ratio Controls Card -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 p-4 shadow-sm flex flex-col gap-4">
+        <!-- Output Aspect Ratio -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Output Aspect Ratio</label>
+            <button id="swapAspectBtn" type="button" class="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline">
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+              </svg>
+              Swap W/H
+            </button>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button data-aspect="auto" type="button" class="aspect-btn rounded-xl py-2 px-2 text-xs font-medium border transition">Auto</button>
+            <button data-aspect="a4" type="button" class="aspect-btn rounded-xl py-2 px-2 text-xs font-medium border transition">A4</button>
+            <button data-aspect="letter" type="button" class="aspect-btn rounded-xl py-2 px-2 text-xs font-medium border transition">Letter</button>
+            <button data-aspect="1:1" type="button" class="aspect-btn rounded-xl py-2 px-2 text-xs font-medium border transition">1:1</button>
+            <button data-aspect="4:3" type="button" class="aspect-btn rounded-xl py-2 px-2 text-xs font-medium border transition">4:3</button>
+            <button data-aspect="3:2" type="button" class="aspect-btn rounded-xl py-2 px-2 text-xs font-medium border transition">3:2</button>
+            <button data-aspect="16:9" type="button" class="aspect-btn rounded-xl py-2 px-2 text-xs font-medium border transition">16:9</button>
+            <button data-aspect="custom" type="button" class="aspect-btn rounded-xl py-2 px-2 text-xs font-medium border transition">Custom</button>
+          </div>
+
+          <!-- Custom Aspect Ratio Inputs -->
+          <div id="customAspectRow" class="hidden mt-2.5 flex items-center gap-2">
+            <div class="flex-1">
+              <label for="customW" class="sr-only">Ratio Width</label>
+              <input id="customW" type="number" min="1" max="9999" value="16" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Width" />
+            </div>
+            <span class="text-xs font-bold text-slate-400">:</span>
+            <div class="flex-1">
+              <label for="customH" class="sr-only">Ratio Height</label>
+              <input id="customH" type="number" min="1" max="9999" value="10" class="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Height" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Enhancement Filter -->
+        <div>
+          <label class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">Image Enhancement</label>
+          <div class="grid grid-cols-4 gap-1.5">
+            <button data-filter="none" type="button" class="filter-btn rounded-xl py-2 px-2 text-xs font-medium border transition">Original</button>
+            <button data-filter="vivid" type="button" class="filter-btn rounded-xl py-2 px-2 text-xs font-medium border transition">Crisp</button>
+            <button data-filter="scan" type="button" class="filter-btn rounded-xl py-2 px-2 text-xs font-medium border transition">Doc Scan</button>
+            <button data-filter="bw" type="button" class="filter-btn rounded-xl py-2 px-2 text-xs font-medium border transition">B&amp;W</button>
+          </div>
+        </div>
+
+        <!-- Flip & Quality Row -->
+        <div class="grid grid-cols-2 gap-2.5 pt-1 border-t border-slate-200 dark:border-slate-800">
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1.5">Export Format</label>
+            <div class="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 p-1">
+              <button data-format="png" type="button" class="format-btn rounded-lg py-1.5 text-xs font-semibold transition">PNG</button>
+              <button data-format="jpeg" type="button" class="format-btn rounded-lg py-1.5 text-xs font-semibold transition">JPG</button>
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1.5">Orientation</label>
+            <button id="flipHBtn" type="button" class="w-full h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium transition">
+              <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+              </svg>
+              <span>Flip H: Off</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Primary Export CTA -->
+        <div class="flex flex-col sm:flex-row gap-2 pt-1">
+          <button id="downloadBtn" type="button" class="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 active:scale-[0.99] text-white text-sm font-semibold px-4 py-3 shadow-lg shadow-indigo-500/25 transition">
+            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>Download Full-Res</span>
+          </button>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    /**
+     * =========================================================================
+     * RECTIFY — 4-POINT PERSPECTIVE FIXER ENGINE
+     * =========================================================================
+     * Architecture Overview:
+     * 1. Mathematical Core:
+     *    - Closed-form projective homography (Paul Heckbert's unit-square-to-quad
+     *      formulation) mapping normalized destination coordinates (u, v) in [0,1]^2
+     *      to exact source image coordinates (x, y).
+     *    - Bilinear interpolation sampler for smooth, alias-free unwarping.
+     *    - Convexity validator to detect self-intersecting quadrilaterals.
+     *
+     * 2. Dual-Resolution Rendering Pipeline:
+     *    - Interactive Preview: Runs at up to 560px max dimension for instant
+     *      real-time updates while dragging corner handles.
+     *    - Full-Resolution Export & Lightbox: Computes at native image resolution
+     *      (capped safely at 4096px) with full bilinear interpolation and optional
+     *      document/clarity enhancement filters.
+     *
+     * 3. Interactive Canvas & Magnifier Loupe:
+     *    - Responsive DPR-aware rendering with unified Pointer Events (mouse + touch).
+     *    - Precision 3.5x magnified loupe with crosshair positioned away from the
+     *      active pointer/finger.
+     *    - Projective 3x3 alignment grid drawn inside the quadrilateral via the
+     *      homography matrix itself so users can verify straight-line rectification.
+     * =========================================================================
+     */
+
+    (function () {
+      'use strict';
+
+      // -----------------------------------------------------------------------
+      // Configuration & Constants
+      // -----------------------------------------------------------------------
+      const CORNER_META = [
+        { label: 'TL', name: 'Top-Left', color: '#6366f1' },     // Indigo
+        { label: 'TR', name: 'Top-Right', color: '#06b6d4' },    // Cyan
+        { label: 'BR', name: 'Bottom-Right', color: '#10b981' }, // Emerald
+        { label: 'BL', name: 'Bottom-Left', color: '#f59e0b' },  // Amber
+      ];
+
+      const ASPECT_RATIOS = {
+        auto: null,
+        a4: 1 / Math.SQRT2,       // 0.7071 (Portrait A4)
+        letter: 8.5 / 11,         // 0.7727 (US Letter)
+        '1:1': 1,
+        '4:3': 4 / 3,
+        '3:2': 3 / 2,
+        '16:9': 16 / 9,
+        custom: 16 / 10,
+      };
+
+      const PREVIEW_MAX_DIM = 560; // Fast real-time preview resolution cap
+      const EXPORT_MAX_DIM = 4096; // Safe memory cap for full-res export
+
+      // -----------------------------------------------------------------------
+      // Application State
+      // -----------------------------------------------------------------------
+      const state = {
+        // Source image stored on an offscreen canvas for fast pixel reads
+        srcCanvas: document.createElement('canvas'),
+        srcCtx: null,
+        srcImageData: null,
+        srcWidth: 0,
+        srcHeight: 0,
+        fileName: 'rectified-image',
+        activeSample: 'poster',
+
+        // 4 corner points in SOURCE IMAGE PIXEL coordinates: [TL, TR, BR, BL]
+        corners: [
+          { x: 0, y: 0 },
+          { x: 100, y: 0 },
+          { x: 100, y: 100 },
+          { x: 0, y: 100 },
+        ],
+
+        // Display transform mapping source pixels <-> display CSS pixels
+        view: {
+          scale: 1,
+          offsetX: 0,
+          offsetY: 0,
+          cssWidth: 600,
+          cssHeight: 400,
+        },
+
+        // Interaction state
+        selectedCorner: 0,
+        draggingCorner: -1,
+        draggingQuad: false,
+        dragStartImg: { x: 0, y: 0 },
+        dragStartCorners: [],
+        hoverCorner: -1,
+        pointerType: 'mouse',
+
+        // Display & Output preferences
+        showGrid: true,
+        aspectPreset: 'auto',
+        aspectSwapped: false,
+        customW: 16,
+        customH: 10,
+        filter: 'none', // 'none' | 'vivid' | 'scan' | 'bw'
+        flipH: false,
+        exportFormat: 'png', // 'png' | 'jpeg'
+        mobileTab: 'source', // 'source' | 'result'
+        isConvex: true,
+
+        // Preview render throttle flag
+        rafPending: false,
+      };
+
+      state.srcCtx = state.srcCanvas.getContext('2d', { willReadFrequently: true });
+
+      // -----------------------------------------------------------------------
+      // DOM Elements
+      // -----------------------------------------------------------------------
+      const els = {
+        fileInput: document.getElementById('fileInput'),
+        uploadBtn: document.getElementById('uploadBtn'),
+        dropOverlay: document.getElementById('dropOverlay'),
+        toastContainer: document.getElementById('toastContainer'),
+        themeToggleBtn: document.getElementById('themeToggleBtn'),
+
+        // Mobile tabs & panels
+        mobileTabSource: document.getElementById('mobileTabSource'),
+        mobileTabResult: document.getElementById('mobileTabResult'),
+        sourcePanel: document.getElementById('sourcePanel'),
+        resultPanel: document.getElementById('resultPanel'),
+
+        // Source canvas & loupe
+        sourceCanvasWrapper: document.getElementById('sourceCanvasWrapper'),
+        sourceCanvas: document.getElementById('sourceCanvas'),
+        sourceDimsBadge: document.getElementById('sourceDimsBadge'),
+        loupeContainer: document.getElementById('loupeContainer'),
+        loupeCanvas: document.getElementById('loupeCanvas'),
+        loupeLabel: document.getElementById('loupeLabel'),
+        convexWarning: document.getElementById('convexWarning'),
+        coordReadout: document.getElementById('coordReadout'),
+
+        // Source tools
+        toggleGridBtn: document.getElementById('toggleGridBtn'),
+        rotateCornersBtn: document.getElementById('rotateCornersBtn'),
+        sortCornersBtn: document.getElementById('sortCornersBtn'),
+        resetCornersBtn: document.getElementById('resetCornersBtn'),
+
+        // Result preview & controls
+        previewCanvas: document.getElementById('previewCanvas'),
+        previewInvalidState: document.getElementById('previewInvalidState'),
+        outputDimsBadge: document.getElementById('outputDimsBadge'),
+        expandPreviewBtn: document.getElementById('expandPreviewBtn'),
+        swapAspectBtn: document.getElementById('swapAspectBtn'),
+        customAspectRow: document.getElementById('customAspectRow'),
+        customW: document.getElementById('customW'),
+        customH: document.getElementById('customH'),
+        flipHBtn: document.getElementById('flipHBtn'),
+        downloadBtn: document.getElementById('downloadBtn'),
+
+        // Lightbox
+        lightboxModal: document.getElementById('lightboxModal'),
+        lightboxCanvas: document.getElementById('lightboxCanvas'),
+        lightboxDims: document.getElementById('lightboxDims'),
+        lightboxDownloadBtn: document.getElementById('lightboxDownloadBtn'),
+        closeLightboxBtn: document.getElementById('closeLightboxBtn'),
+      };
+
+      const sourceCtx = els.sourceCanvas.getContext('2d');
+      const loupeCtx = els.loupeCanvas.getContext('2d');
+      const previewCtx = els.previewCanvas.getContext('2d');
+
+      // -----------------------------------------------------------------------
+      // Toast Notification Helper (Zero alert/confirm usage)
+      // -----------------------------------------------------------------------
+      function showToast(message, type = 'info') {
+        const colors = {
+          info: 'bg-slate-900 dark:bg-slate-800 text-white border-slate-700',
+          success: 'bg-emerald-600 text-white border-emerald-500',
+          warning: 'bg-amber-500 text-slate-950 border-amber-400',
+          error: 'bg-rose-600 text-white border-rose-500',
+        };
+
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs font-medium shadow-xl transition-all duration-300 translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        els.toastContainer.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-2', 'opacity-0');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('translate-y-2', 'opacity-0');
+          setTimeout(() => toast.remove(), 300);
+        }, 3200);
+      }
+
+      // -----------------------------------------------------------------------
+      // Mathematical Core: Homography, Convexity, Aspect Ratio & Bilinear Warp
+      // -----------------------------------------------------------------------
+
+      /**
+       * Computes Euclidean distance between two 2D points.
+       */
+      function dist(a, b) {
+        return Math.hypot(b.x - a.x, b.y - a.y);
+      }
+
+      /**
+       * Checks whether 4 ordered points form a strictly convex quadrilateral
+       * (no self-intersections or collinear collapse).
+       */
+      function isQuadConvex(pts) {
+        let sign = 0;
+        for (let i = 0; i < 4; i++) {
+          const p0 = pts[i];
+          const p1 = pts[(i + 1) % 4];
+          const p2 = pts[(i + 2) % 4];
+          const dx1 = p1.x - p0.x;
+          const dy1 = p1.y - p0.y;
+          const dx2 = p2.x - p1.x;
+          const dy2 = p2.y - p1.y;
+          const cross = dx1 * dy2 - dy1 * dx2;
+          if (Math.abs(cross) < 1e-3) return false;
+          const currentSign = cross > 0 ? 1 : -1;
+          if (sign === 0) sign = currentSign;
+          else if (sign !== currentSign) return false;
+        }
+        return true;
+      }
+
+      /**
+       * Point-in-polygon hit test (ray casting) to allow dragging the whole quad.
+       */
+      function isPointInQuad(pt, pts) {
+        let inside = false;
+        for (let i = 0, j = 3; i < 4; j = i++) {
+          const xi = pts[i].x, yi = pts[i].y;
+          const xj = pts[j].x, yj = pts[j].y;
+          const intersect =
+            yi > pt.y !== yj > pt.y &&
+            pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi + 1e-9) + xi;
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
+      /**
+       * Closed-form projective homography mapping the unit square:
+       *   (0,0) -> p0 (TL)
+       *   (1,0) -> p1 (TR)
+       *   (1,1) -> p2 (BR)
+       *   (0,1) -> p3 (BL)
+       *
+       * Returns a 9-element Float64Array [h0..h8] where h8 = 1:
+       *   x = (h0*u + h1*v + h2) / (h6*u + h7*v + 1)
+       *   y = (h3*u + h4*v + h5) / (h6*u + h7*v + 1)
+       */
+      function computeUnitSquareToQuadHomography(pts) {
+        const [p0, p1, p2, p3] = pts;
+        const dx1 = p1.x - p2.x;
+        const dx2 = p3.x - p2.x;
+        const sx = p0.x - p1.x + p2.x - p3.x;
+
+        const dy1 = p1.y - p2.y;
+        const dy2 = p3.y - p2.y;
+        const sy = p0.y - p1.y + p2.y - p3.y;
+
+        const det = dx1 * dy2 - dx2 * dy1;
+        if (Math.abs(det) < 1e-10) return null;
+
+        const h6 = (sx * dy2 - dx2 * sy) / det;
+        const h7 = (dx1 * sy - sx * dy1) / det;
+        const h0 = p1.x - p0.x + h6 * p1.x;
+        const h1 = p3.x - p0.x + h7 * p3.x;
+        const h2 = p0.x;
+        const h3 = p1.y - p0.y + h6 * p1.y;
+        const h4 = p3.y - p0.y + h7 * p3.y;
+        const h5 = p0.y;
+
+        return new Float64Array([h0, h1, h2, h3, h4, h5, h6, h7, 1]);
+      }
+
+      /**
+       * Evaluates the homography H at normalized coordinate (u, v) in [0, 1].
+       */
+      function evalHomography(H, u, v) {
+        const w = H[6] * u + H[7] * v + 1;
+        return {
+          x: (H[0] * u + H[1] * v + H[2]) / w,
+          y: (H[3] * u + H[4] * v + H[5]) / w,
+        };
+      }
+
+      /**
+       * Computes target output dimensions (full resolution) based on the
+       * 4 source corner edges and the currently selected aspect ratio mode.
+       */
+      function computeTargetDimensions() {
+        const [tl, tr, br, bl] = state.corners;
+        const edgeW = Math.max(dist(tl, tr), dist(bl, br), 32);
+        const edgeH = Math.max(dist(tl, bl), dist(tr, br), 32);
+
+        let ratio = null;
+        if (state.aspectPreset === 'custom') {
+          const cw = Math.max(0.1, Number(state.customW) || 1);
+          const ch = Math.max(0.1, Number(state.customH) || 1);
+          ratio = cw / ch;
+        } else if (state.aspectPreset !== 'auto') {
+          ratio = ASPECT_RATIOS[state.aspectPreset];
+        }
+
+        let outW, outH;
+        if (ratio === null) {
+          // Auto mode: preserve maximum edge pixel lengths
+          outW = edgeW;
+          outH = edgeH;
+          if (state.aspectSwapped) {
+            const tmp = outW;
+            outW = outH;
+            outH = tmp;
+          }
+        } else {
+          const effectiveRatio = state.aspectSwapped ? 1 / ratio : ratio;
+          // Preserve total pixel area close to the selected quad's resolution
+          const area = edgeW * edgeH;
+          outW = Math.sqrt(area * effectiveRatio);
+          outH = outW / effectiveRatio;
+        }
+
+        // Safely clamp to [32, EXPORT_MAX_DIM] preserving aspect ratio
+        const maxSide = Math.max(outW, outH);
+        if (maxSide > EXPORT_MAX_DIM) {
+          const shrink = EXPORT_MAX_DIM / maxSide;
+          outW *= shrink;
+          outH *= shrink;
+        }
+
+        return {
+          width: Math.max(32, Math.round(outW)),
+          height: Math.max(32, Math.round(outH)),
+        };
+      }
+
+      /**
+       * Performs perspective rectification (backward mapping with bilinear interpolation)
+       * from state.srcImageData into the supplied destination canvas.
+       */
+      function renderRectifiedToCanvas(destCanvas, maxDim) {
+        if (!state.srcImageData || !state.isConvex) return null;
+
+        const fullDims = computeTargetDimensions();
+        let outW = fullDims.width;
+        let outH = fullDims.height;
+
+        // Scale down for real-time preview if maxDim is provided
+        if (maxDim && Math.max(outW, outH) > maxDim) {
+          const scale = maxDim / Math.max(outW, outH);
+          outW = Math.max(16, Math.round(outW * scale));
+          outH = Math.max(16, Math.round(outH * scale));
+        }
+
+        // Apply optional horizontal flip by swapping TL<->TR and BL<->BR
+        const pts = state.flipH
+          ? [state.corners[1], state.corners[0], state.corners[3], state.corners[2]]
+          : state.corners;
+
+        const H = computeUnitSquareToQuadHomography(pts);
+        if (!H) return null;
+
+        destCanvas.width = outW;
+        destCanvas.height = outH;
+        const dCtx = destCanvas.getContext('2d', { willReadFrequently: true });
+        const dstImg = dCtx.createImageData(outW, outH);
+        const dst = dstImg.data;
+
+        const src = state.srcImageData.data;
+        const srcW = state.srcWidth;
+        const srcH = state.srcHeight;
+        const maxX = srcW - 1;
+        const maxY = srcH - 1;
+
+        const h0 = H[0], h1 = H[1], h2 = H[2];
+        const h3 = H[3], h4 = H[4], h5 = H[5];
+        const h6 = H[6], h7 = H[7];
+
+        const invW = 1 / outW;
+        const invH = 1 / outH;
+
+        // Core backward-mapping bilinear warp loop (optimized incremental step per row)
+        let dstIdx = 0;
+        for (let py = 0; py < outH; py++) {
+          const v = (py + 0.5) * invH;
+          // Base numerator/denominator at u = 0.5 * invW
+          const u0 = 0.5 * invW;
+          let numX = h0 * u0 + h1 * v + h2;
+          let numY = h3 * u0 + h4 * v + h5;
+          let denW = h6 * u0 + h7 * v + 1;
+
+          const stepX = h0 * invW;
+          const stepY = h3 * invW;
+          const stepW = h6 * invW;
+
+          for (let px = 0; px < outW; px++) {
+            const invDen = 1 / denW;
+            const sx = numX * invDen;
+            const sy = numY * invDen;
+
+            numX += stepX;
+            numY += stepY;
+            denW += stepW;
+
+            if (sx >= 0 && sx <= maxX && sy >= 0 && sy <= maxY) {
+              const x0 = sx | 0;
+              const y0 = sy | 0;
+              const x1 = x0 < maxX ? x0 + 1 : maxX;
+              const y1 = y0 < maxY ? y0 + 1 : maxY;
+
+              const fx = sx - x0;
+              const fy = sy - y0;
+              const ifx = 1 - fx;
+              const ify = 1 - fy;
+
+              const w00 = ifx * ify;
+              const w10 = fx * ify;
+              const w01 = ifx * fy;
+              const w11 = fx * fy;
+
+              const row0 = y0 * srcW;
+              const row1 = y1 * srcW;
+
+              const i00 = (row0 + x0) << 2;
+              const i10 = (row0 + x1) << 2;
+              const i01 = (row1 + x0) << 2;
+              const i11 = (row1 + x1) << 2;
+
+              dst[dstIdx] =
+                src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11 + 0.5;
+              dst[dstIdx + 1] =
+                src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11 + 0.5;
+              dst[dstIdx + 2] =
+                src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11 + 0.5;
+              dst[dstIdx + 3] = 255;
+            } else {
+              // Out-of-bounds fallback (subtle neutral dark)
+              dst[dstIdx] = 15;
+              dst[dstIdx + 1] = 23;
+              dst[dstIdx + 2] = 42;
+              dst[dstIdx + 3] = 255;
+            }
+            dstIdx += 4;
+          }
+        }
+
+        // Apply optional post-processing image enhancement filter
+        if (state.filter !== 'none') {
+          applyEnhancementFilter(dst, state.filter);
+        }
+
+        dCtx.putImageData(dstImg, 0, 0);
+        return fullDims;
+      }
+
+      /**
+       * Applies fast pixel-level enhancement presets (Crisp, Doc Scan, High-Contrast B&W).
+       */
+      function applyEnhancementFilter(data, filterMode) {
+        const len = data.length;
+
+        if (filterMode === 'vivid') {
+          // Subtle contrast + saturation clarity boost
+          const contrast = 1.16;
+          const sat = 1.18;
+          for (let i = 0; i < len; i += 4) {
+            let r = (data[i] - 128) * contrast + 128;
+            let g = (data[i + 1] - 128) * contrast + 128;
+            let b = (data[i + 2] - 128) * contrast + 128;
+            const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            r = luma + (r - luma) * sat;
+            g = luma + (g - luma) * sat;
+            b = luma + (b - luma) * sat;
+            data[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+            data[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+            data[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+          }
+        } else if (filterMode === 'scan') {
+          // Document Scan: auto-stretch white point + punchy ink while keeping color highlights
+          let p95 = 230;
+          // Sample histogram for robust white-point estimation
+          const hist = new Uint32Array(256);
+          let count = 0;
+          for (let i = 0; i < len; i += 16) {
+            const lum = (data[i] * 77 + data[i + 1] * 150 + data[i + 2] * 29) >> 8;
+            hist[lum]++;
+            count++;
+          }
+          let acc = 0;
+          const target = count * 0.9;
+          for (let v = 0; v < 256; v++) {
+            acc += hist[v];
+            if (acc >= target) {
+              p95 = Math.max(140, v);
+              break;
+            }
+          }
+          const scale = 255 / (p95 - 24);
+          for (let i = 0; i < len; i += 4) {
+            let r = (data[i] - 24) * scale;
+            let g = (data[i + 1] - 24) * scale;
+            let b = (data[i + 2] - 24) * scale;
+            // Gentle gamma lift on paper tones
+            r = r < 0 ? 0 : r > 255 ? 255 : r;
+            g = g < 0 ? 0 : g > 255 ? 255 : g;
+            b = b < 0 ? 0 : b > 255 ? 255 : b;
+            data[i] = r;
+            data[i + 1] = g;
+            data[i + 2] = b;
+          }
+        } else if (filterMode === 'bw') {
+          // Clean high-contrast grayscale document
+          for (let i = 0; i < len; i += 4) {
+            const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+            let v = (lum - 122) * 1.65 + 132;
+            v = v < 0 ? 0 : v > 255 ? 255 : v;
+            data[i] = v;
+            data[i + 1] = v;
+            data[i + 2] = v;
+          }
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // Coordinate Mapping Helpers (Source Image <-> Display Canvas)
+      // -----------------------------------------------------------------------
+      function updateViewTransform() {
+        const rect = els.sourceCanvasWrapper.getBoundingClientRect();
+        const cssW = Math.max(100, rect.width);
+        const cssH = Math.max(100, rect.height);
+        const dpr = window.devicePixelRatio || 1;
+
+        els.sourceCanvas.width = Math.round(cssW * dpr);
+        els.sourceCanvas.height = Math.round(cssH * dpr);
+        sourceCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        state.view.cssWidth = cssW;
+        state.view.cssHeight = cssH;
+
+        if (state.srcWidth > 0 && state.srcHeight > 0) {
+          const pad = 28; // Comfortable margin for dragging corners near edges
+          const availW = Math.max(40, cssW - pad * 2);
+          const availH = Math.max(40, cssH - pad * 2);
+          const scale = Math.min(availW / state.srcWidth, availH / state.srcHeight);
+          state.view.scale = scale;
+          state.view.offsetX = (cssW - state.srcWidth * scale) / 2;
+          state.view.offsetY = (cssH - state.srcHeight * scale) / 2;
+        }
+      }
+
+      function imgToView(pt) {
+        return {
+          x: state.view.offsetX + pt.x * state.view.scale,
+          y: state.view.offsetY + pt.y * state.view.scale,
+        };
+      }
+
+      function viewToImg(vx, vy) {
+        return {
+          x: (vx - state.view.offsetX) / state.view.scale,
+          y: (vy - state.view.offsetY) / state.view.scale,
+        };
+      }
+
+      function clampToImage(pt) {
+        return {
+          x: Math.max(0, Math.min(state.srcWidth, pt.x)),
+          y: Math.max(0, Math.min(state.srcHeight, pt.y)),
+        };
+      }
+
+      // -----------------------------------------------------------------------
+      // Rendering: Interactive Source Canvas + Magnifier Loupe
+      // -----------------------------------------------------------------------
+      function renderSourceCanvas() {
+        const ctx = sourceCtx;
+        const { cssWidth, cssHeight, offsetX, offsetY, scale } = state.view;
+
+        ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+        if (state.srcWidth === 0 || state.srcHeight === 0) return;
+
+        const imgW = state.srcWidth * scale;
+        const imgH = state.srcHeight * scale;
+
+        // 1. Draw the source image
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(state.srcCanvas, offsetX, offsetY, imgW, imgH);
+
+        // Subtle image boundary outline
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(offsetX, offsetY, imgW, imgH);
+
+        // Compute corner positions in view space
+        const vPts = state.corners.map(imgToView);
+        const convex = state.isConvex;
+
+        // 2. Dim area OUTSIDE the selected 4-point quad using evenodd rule
+        ctx.beginPath();
+        ctx.rect(offsetX, offsetY, imgW, imgH);
+        ctx.moveTo(vPts[0].x, vPts[0].y);
+        ctx.lineTo(vPts[1].x, vPts[1].y);
+        ctx.lineTo(vPts[2].x, vPts[2].y);
+        ctx.lineTo(vPts[3].x, vPts[3].y);
+        ctx.closePath();
+        ctx.fillStyle = convex ? 'rgba(2, 6, 23, 0.52)' : 'rgba(127, 29, 29, 0.45)';
+        ctx.fill('evenodd');
+
+        // 3. Draw Perspective-Projected 3x3 Alignment Grid inside the quad
+        if (state.showGrid && convex) {
+          const H = computeUnitSquareToQuadHomography(vPts);
+          if (H) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 4]);
+
+            const steps = [0.25, 0.5, 0.75];
+            for (const t of steps) {
+              // Vertical projective grid line (u = t, v from 0 to 1)
+              const pStart = evalHomography(H, t, 0);
+              const pEnd = evalHomography(H, t, 1);
+              ctx.beginPath();
+              ctx.moveTo(pStart.x, pStart.y);
+              ctx.lineTo(pEnd.x, pEnd.y);
+              ctx.stroke();
+
+              // Horizontal projective grid line (v = t, u from 0 to 1)
+              const hStart = evalHomography(H, 0, t);
+              const hEnd = evalHomography(H, 1, t);
+              ctx.beginPath();
+              ctx.moveTo(hStart.x, hStart.y);
+              ctx.lineTo(hEnd.x, hEnd.y);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+
+        // 4. Draw Quad Perimeter Border (double-stroke for contrast on any photo)
+        ctx.beginPath();
+        ctx.moveTo(vPts[0].x, vPts[0].y);
+        ctx.lineTo(vPts[1].x, vPts[1].y);
+        ctx.lineTo(vPts[2].x, vPts[2].y);
+        ctx.lineTo(vPts[3].x, vPts[3].y);
+        ctx.closePath();
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.strokeStyle = convex ? '#818cf8' : '#f59e0b';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // 5. Draw Top-Edge Direction Indicator (subtle cyan accent along TL -> TR)
+        if (convex) {
+          ctx.beginPath();
+          ctx.moveTo(vPts[0].x, vPts[0].y);
+          ctx.lineTo(vPts[1].x, vPts[1].y);
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+
+        // 6. Draw Interactive Corner Handles
+        for (let i = 0; i < 4; i++) {
+          const p = vPts[i];
+          const meta = CORNER_META[i];
+          const isSelected = i === state.selectedCorner;
+          const isDragging = i === state.draggingCorner;
+          const isHovered = i === state.hoverCorner;
+          const radius = isDragging ? 13 : isHovered || isSelected ? 11 : 9.5;
+
+          // Outer glow ring when active
+          if (isSelected || isDragging || isHovered) {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, radius + 5, 0, Math.PI * 2);
+            ctx.fillStyle = `${meta.color}44`;
+            ctx.fill();
+          }
+
+          // Main handle circle
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+          ctx.fillStyle = meta.color;
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+
+          // Exact center pinpoint dot
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+
+          // Floating compact corner label badge (offset outward from quad center)
+          const cx = (vPts[0].x + vPts[1].x + vPts[2].x + vPts[3].x) / 4;
+          const cy = (vPts[0].y + vPts[1].y + vPts[2].y + vPts[3].y) / 4;
+          const ang = Math.atan2(p.y - cy, p.x - cx);
+          const lx = p.x + Math.cos(ang) * 24;
+          const ly = p.y + Math.sin(ang) * 24;
+
+          ctx.font = '700 10px Inter, sans-serif';
+          const textW = ctx.measureText(meta.label).width;
+          const pillW = textW + 10;
+          const pillH = 17;
+
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+          drawRoundedRect(ctx, lx - pillW / 2, ly - pillH / 2, pillW, pillH, 6);
+          ctx.fill();
+          ctx.strokeStyle = meta.color;
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(meta.label, lx, ly + 0.5);
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * Helper for drawing rounded rectangles on 2D canvas across all browsers.
+       */
+      function drawRoundedRect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      /**
+       * Renders the 3.5x magnified precision loupe around the currently dragged corner.
+       */
+      function updateLoupe(cornerIdx) {
+        if (cornerIdx < 0 || cornerIdx > 3) {
+          els.loupeContainer.classList.add('hidden');
+          return;
+        }
+
+        const pt = state.corners[cornerIdx];
+        const vPt = imgToView(pt);
+        const meta = CORNER_META[cornerIdx];
+
+        els.loupeContainer.classList.remove('hidden');
+        els.loupeLabel.textContent = `${meta.label} · ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
+        els.loupeLabel.style.backgroundColor = meta.color;
+
+        // Smart positioning so loupe never hides under the user's cursor or finger
+        const loupeSize = 136;
+        const margin = 16;
+        const { cssWidth, cssHeight } = state.view;
+
+        let left, top;
+        if (state.pointerType === 'touch') {
+          // On touchscreens, dock in the opposite upper corner from the finger
+          left = vPt.x < cssWidth / 2 ? cssWidth - loupeSize - margin : margin;
+          top = margin;
+        } else {
+          // On desktop, float near pointer with smart boundary flip
+          left = vPt.x + 28;
+          top = vPt.y - loupeSize - 18;
+          if (left + loupeSize + margin > cssWidth) left = vPt.x - loupeSize - 28;
+          if (top < margin) top = vPt.y + 28;
+          left = Math.max(margin, Math.min(cssWidth - loupeSize - margin, left));
+          top = Math.max(margin, Math.min(cssHeight - loupeSize - margin, top));
+        }
+
+        els.loupeContainer.style.left = `${Math.round(left)}px`;
+        els.loupeContainer.style.top = `${Math.round(top)}px`;
+
+        // Draw magnified region on loupeCanvas
+        const size = els.loupeCanvas.width; // 128px
+        const zoom = 3.5;
+        const srcSampleSpan = size / zoom;
+
+        loupeCtx.clearRect(0, 0, size, size);
+        loupeCtx.fillStyle = '#0f172a';
+        loupeCtx.fillRect(0, 0, size, size);
+
+        loupeCtx.save();
+        loupeCtx.imageSmoothingEnabled = false; // Crisp pixels for exact corner placement
+        loupeCtx.drawImage(
+          state.srcCanvas,
+          pt.x - srcSampleSpan / 2,
+          pt.y - srcSampleSpan / 2,
+          srcSampleSpan,
+          srcSampleSpan,
+          0,
+          0,
+          size,
+          size
+        );
+        loupeCtx.restore();
+
+        // Draw fine crosshair
+        const mid = size / 2;
+        loupeCtx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+        loupeCtx.lineWidth = 3;
+        loupeCtx.beginPath();
+        loupeCtx.moveTo(mid, 0);
+        loupeCtx.lineTo(mid, size);
+        loupeCtx.moveTo(0, mid);
+        loupeCtx.lineTo(size, mid);
+        loupeCtx.stroke();
+
+        loupeCtx.strokeStyle = meta.color;
+        loupeCtx.lineWidth = 1.25;
+        loupeCtx.beginPath();
+        loupeCtx.moveTo(mid, 0);
+        loupeCtx.lineTo(mid, size);
+        loupeCtx.moveTo(0, mid);
+        loupeCtx.lineTo(size, mid);
+        loupeCtx.stroke();
+
+        // Center target circle
+        loupeCtx.beginPath();
+        loupeCtx.arc(mid, mid, 5, 0, Math.PI * 2);
+        loupeCtx.strokeStyle = '#ffffff';
+        loupeCtx.lineWidth = 1.5;
+        loupeCtx.stroke();
+      }
+
+      // -----------------------------------------------------------------------
+      // Master UI & Preview Sync
+      // -----------------------------------------------------------------------
+      function scheduleUpdate() {
+        if (state.rafPending) return;
+        state.rafPending = true;
+        requestAnimationFrame(() => {
+          state.rafPending = false;
+          performRenderPass();
+        });
+      }
+
+      function performRenderPass() {
+        state.isConvex = isQuadConvex(state.corners);
+        els.convexWarning.classList.toggle('hidden', state.isConvex);
+        els.previewInvalidState.classList.toggle('hidden', state.isConvex);
+
+        renderSourceCanvas();
+        updateCoordReadout();
+        updateLoupe(state.draggingCorner);
+
+        if (state.isConvex) {
+          const fullDims = renderRectifiedToCanvas(els.previewCanvas, PREVIEW_MAX_DIM);
+          if (fullDims) {
+            els.outputDimsBadge.textContent = `${fullDims.width} × ${fullDims.height} px`;
+          }
+        }
+      }
+
+      function updateCoordReadout() {
+        const idx = state.selectedCorner;
+        const pt = state.corners[idx];
+        const meta = CORNER_META[idx];
+        els.coordReadout.textContent = `Selected: ${meta.label} (${Math.round(pt.x)}, ${Math.round(pt.y)})`;
+
+        document.querySelectorAll('.corner-select-btn').forEach((btn) => {
+          const cIdx = Number(btn.dataset.corner);
+          if (cIdx === idx) {
+            btn.className =
+              'corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition bg-indigo-500/15 border-indigo-500/40 text-indigo-700 dark:text-indigo-200';
+          } else {
+            btn.className =
+              'corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700';
+          }
+        });
+      }
+
+      function syncControlButtonStyles() {
+        // Aspect Ratio preset buttons
+        document.querySelectorAll('.aspect-btn').forEach((btn) => {
+          const active = btn.dataset.aspect === state.aspectPreset;
+          btn.className = active
+            ? 'aspect-btn rounded-xl py-2 px-2 text-xs font-semibold border transition bg-indigo-600 text-white border-indigo-500 shadow-sm'
+            : 'aspect-btn rounded-xl py-2 px-2 text-xs font-medium border transition bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700';
+        });
+        els.customAspectRow.classList.toggle('hidden', state.aspectPreset !== 'custom');
+
+        // Filter preset buttons
+        document.querySelectorAll('.filter-btn').forEach((btn) => {
+          const active = btn.dataset.filter === state.filter;
+          btn.className = active
+            ? 'filter-btn rounded-xl py-2 px-2 text-xs font-semibold border transition bg-indigo-600 text-white border-indigo-500 shadow-sm'
+            : 'filter-btn rounded-xl py-2 px-2 text-xs font-medium border transition bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700';
+        });
+
+        // Format toggle buttons
+        document.querySelectorAll('.format-btn').forEach((btn) => {
+          const active = btn.dataset.format === state.exportFormat;
+          btn.className = active
+            ? 'format-btn rounded-lg py-1.5 text-xs font-semibold transition bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
+            : 'format-btn rounded-lg py-1.5 text-xs font-medium transition text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+        });
+
+        // Sample selector buttons
+        document.querySelectorAll('.sample-btn').forEach((btn) => {
+          const active = btn.dataset.sample === state.activeSample;
+          btn.className = active
+            ? 'sample-btn rounded-lg px-2.5 py-1.5 text-xs font-semibold transition bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-300 shadow-sm'
+            : 'sample-btn rounded-lg px-2.5 py-1.5 text-xs font-medium transition text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white';
+        });
+
+        // Grid toggle button
+        els.toggleGridBtn.querySelector('span').textContent = state.showGrid ? 'Grid: On' : 'Grid: Off';
+        els.toggleGridBtn.className = state.showGrid
+          ? 'inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30 hover:bg-indigo-500/20 transition'
+          : 'inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 transition';
+
+        // Flip H button
+        els.flipHBtn.querySelector('span').textContent = state.flipH ? 'Flip H: On' : 'Flip H: Off';
+        els.flipHBtn.className = state.flipH
+          ? 'w-full h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 text-xs font-semibold transition'
+          : 'w-full h-[38px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-medium transition';
+      }
+
+      // -----------------------------------------------------------------------
+      // Image Loading & Procedural Perspective Sample Generator
+      // -----------------------------------------------------------------------
+      function setSourceFromCanvas(canvas, defaultCorners = null, name = 'rectified-image') {
+        state.srcWidth = canvas.width;
+        state.srcHeight = canvas.height;
+        state.srcCanvas.width = canvas.width;
+        state.srcCanvas.height = canvas.height;
+        state.srcCtx.clearRect(0, 0, canvas.width, canvas.height);
+        state.srcCtx.drawImage(canvas, 0, 0);
+        state.srcImageData = state.srcCtx.getImageData(0, 0, canvas.width, canvas.height);
+        state.fileName = name;
+
+        els.sourceDimsBadge.textContent = `${state.srcWidth} × ${state.srcHeight}`;
+
+        if (defaultCorners) {
+          state.corners = defaultCorners.map((p) => ({ x: p.x, y: p.y }));
+        } else {
+          resetCornersToInset();
+        }
+
+        updateViewTransform();
+        performRenderPass();
+      }
+
+      function resetCornersToInset() {
+        const mx = Math.round(state.srcWidth * 0.14);
+        const my = Math.round(state.srcHeight * 0.14);
+        state.corners = [
+          { x: mx, y: my },
+          { x: state.srcWidth - mx, y: my },
+          { x: state.srcWidth - mx, y: state.srcHeight - my },
+          { x: mx, y: state.srcHeight - my },
+        ];
+      }
+
+      /**
+       * Loads a user-provided File or Blob safely with error handling.
+       */
+      function loadUserImageFile(file) {
+        if (!file || !file.type.startsWith('image/')) {
+          showToast('Please select a valid image file (PNG, JPG, WebP).', 'error');
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              // Cap huge photos at 3200px on load to keep pixel ops lightning fast
+              const maxLoad = 3200;
+              let w = img.naturalWidth;
+              let h = img.naturalHeight;
+              if (Math.max(w, h) > maxLoad) {
+                const s = maxLoad / Math.max(w, h);
+                w = Math.round(w * s);
+                h = Math.round(h * s);
+              }
+
+              const tmp = document.createElement('canvas');
+              tmp.width = w;
+              tmp.height = h;
+              const tCtx = tmp.getContext('2d');
+              tCtx.drawImage(img, 0, 0, w, h);
+
+              state.activeSample = '';
+              state.aspectPreset = 'auto';
+              state.aspectSwapped = false;
+              state.filter = 'none';
+              syncControlButtonStyles();
+
+              const baseName = file.name ? file.name.replace(/\.[^/.]+$/, '') : 'pasted-image';
+              setSourceFromCanvas(tmp, null, `${baseName}-rectified`);
+              showToast(`Loaded "${file.name || 'image'}" (${w} × ${h}px)`, 'success');
+            } catch (err) {
+              console.error(err);
+              showToast('Could not process this image. Please try another file.', 'error');
+            }
+          };
+          img.onerror = () => {
+            showToast('Failed to decode the selected image.', 'error');
+          };
+          img.src = reader.result;
+        };
+        reader.onerror = () => {
+          showToast('Error reading the file from disk.', 'error');
+        };
+        reader.readAsDataURL(file);
+      }
+
+      /**
+       * Forward-projects a flat procedural artwork canvas onto a skewed target
+       * quadrilateral inside a studio scene canvas, giving realistic demo images
+       * with zero external URL dependencies!
+       */
+      function projectFlatArtOntoScene(flatCanvas, sceneW, sceneH, targetQuad, bgDrawer) {
+        const sceneCanvas = document.createElement('canvas');
+        sceneCanvas.width = sceneW;
+        sceneCanvas.height = sceneH;
+        const sCtx = sceneCanvas.getContext('2d');
+
+        // 1. Draw rich studio background surface
+        bgDrawer(sCtx, sceneW, sceneH);
+
+        // 2. Draw soft perspective drop shadow beneath the skewed sheet
+        sCtx.save();
+        sCtx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+        sCtx.shadowBlur = 34;
+        sCtx.shadowOffsetX = 14;
+        sCtx.shadowOffsetY = 22;
+        sCtx.beginPath();
+        sCtx.moveTo(targetQuad[0].x, targetQuad[0].y);
+        sCtx.lineTo(targetQuad[1].x, targetQuad[1].y);
+        sCtx.lineTo(targetQuad[2].x, targetQuad[2].y);
+        sCtx.lineTo(targetQuad[3].x, targetQuad[3].y);
+        sCtx.closePath();
+        sCtx.fillStyle = '#0f172a';
+        sCtx.fill();
+        sCtx.restore();
+
+        // 3. Project the flat art pixel-accurately into the targetQuad by inverting
+        //    the quad-to-unit-square homography (using a 3x3 matrix inverse)
+        const H = computeUnitSquareToQuadHomography(targetQuad);
+        const Hinv = invert3x3(H);
+
+        const sceneImg = sCtx.getImageData(0, 0, sceneW, sceneH);
+        const dst = sceneImg.data;
+
+        const flatCtx = flatCanvas.getContext('2d');
+        const flatW = flatCanvas.width;
+        const flatH = flatCanvas.height;
+        const flatData = flatCtx.getImageData(0, 0, flatW, flatH).data;
+
+        // Compute tight bounding box of targetQuad for speed
+        const minX = Math.max(0, Math.floor(Math.min(...targetQuad.map((p) => p.x))));
+        const maxX = Math.min(sceneW - 1, Math.ceil(Math.max(...targetQuad.map((p) => p.x))));
+        const minY = Math.max(0, Math.floor(Math.min(...targetQuad.map((p) => p.y))));
+        const maxY = Math.min(sceneH - 1, Math.ceil(Math.max(...targetQuad.map((p) => p.y))));
+
+        for (let y = minY; y <= maxY; y++) {
+          for (let x = minX; x <= maxX; x++) {
+            const w = Hinv[6] * x + Hinv[7] * y + Hinv[8];
+            const u = (Hinv[0] * x + Hinv[1] * y + Hinv[2]) / w;
+            const v = (Hinv[3] * x + Hinv[4] * y + Hinv[5]) / w;
+
+            if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
+              const fx = u * (flatW - 1);
+              const fy = v * (flatH - 1);
+              const x0 = fx | 0;
+              const y0 = fy | 0;
+              const x1 = Math.min(flatW - 1, x0 + 1);
+              const y1 = Math.min(flatH - 1, y0 + 1);
+              const dx = fx - x0;
+              const dy = fy - y0;
+              const w00 = (1 - dx) * (1 - dy);
+              const w10 = dx * (1 - dy);
+              const w01 = (1 - dx) * dy;
+              const w11 = dx * dy;
+
+              const i00 = (y0 * flatW + x0) << 2;
+              const i10 = (y0 * flatW + x1) << 2;
+              const i01 = (y1 * flatW + x0) << 2;
+              const i11 = (y1 * flatW + x1) << 2;
+
+              // Add subtle realistic directional lighting gradient across the tilted plane
+              const shade = 0.91 + 0.12 * (1 - u * 0.65 - v * 0.35);
+
+              const di = (y * sceneW + x) << 2;
+              dst[di] = Math.min(255, (flatData[i00] * w00 + flatData[i10] * w10 + flatData[i01] * w01 + flatData[i11] * w11) * shade);
+              dst[di + 1] = Math.min(255, (flatData[i00 + 1] * w00 + flatData[i10 + 1] * w10 + flatData[i01 + 1] * w01 + flatData[i11 + 1] * w11) * shade);
+              dst[di + 2] = Math.min(255, (flatData[i00 + 2] * w00 + flatData[i10 + 2] * w10 + flatData[i01 + 2] * w01 + flatData[i11 + 2] * w11) * shade);
+              dst[di + 3] = 255;
+            }
+          }
+        }
+
+        sCtx.putImageData(sceneImg, 0, 0);
+        return sceneCanvas;
+      }
+
+      /**
+       * Exact 3x3 matrix inverse (used for generating procedural perspective samples).
+       */
+      function invert3x3(m) {
+        const a = m[0], b = m[1], c = m[2];
+        const d = m[3], e = m[4], f = m[5];
+        const g = m[6], h = m[7], i = m[8];
+
+        const A = e * i - f * h;
+        const B = -(d * i - f * g);
+        const C = d * h - e * g;
+        const D = -(b * i - c * h);
+        const E = a * i - c * g;
+        const F = -(a * h - b * g);
+        const G = b * f - c * e;
+        const H = -(a * f - c * d);
+        const I = a * e - b * d;
+
+        const det = a * A + b * B + c * C;
+        const invDet = 1 / det;
+        return new Float64Array([
+          A * invDet, D * invDet, G * invDet,
+          B * invDet, E * invDet, H * invDet,
+          C * invDet, F * invDet, I * invDet,
+        ]);
+      }
+
+      /**
+       * Generates and loads one of three built-in procedural perspective samples.
+       */
+      function loadProceduralSample(sampleKey) {
+        state.activeSample = sampleKey;
+        const flat = document.createElement('canvas');
+        const sceneW = 1280;
+        const sceneH = 960;
+        let trueQuad;
+        let sceneBg;
+
+        if (sampleKey === 'poster') {
+          // Sample 1: Swiss Exhibition Poster at dramatic perspective tilt
+          flat.width = 760;
+          flat.height = 1040;
+          const ctx = flat.getContext('2d');
+
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(0, 0, flat.width, flat.height);
+
+          // Bold Swiss grid geometry
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(48, 48, 664, 340);
+
+          // Geometric circles & diagonal bars
+          ctx.fillStyle = '#6366f1';
+          ctx.beginPath();
+          ctx.arc(240, 220, 115, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#06b6d4';
+          ctx.beginPath();
+          ctx.arc(380, 220, 115, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.arc(520, 220, 115, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Typography
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '800 68px Inter, sans-serif';
+          ctx.fillText('PERSPECTIVE', 48, 485);
+          ctx.fillStyle = '#4f46e5';
+          ctx.font = '800 68px Inter, sans-serif';
+          ctx.fillText('RECTIFIED.', 48, 562);
+
+          // Divider rules & spec columns
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(48, 605, 664, 5);
+
+          ctx.font = '600 24px Inter, sans-serif';
+          ctx.fillText('EXHIBITION NO. 04', 48, 658);
+          ctx.fillStyle = '#475569';
+          ctx.font = '500 22px Inter, sans-serif';
+          ctx.fillText('Homography & Projective Geometry', 48, 696);
+          ctx.fillText('Drag the 4 corner handles to straighten', 48, 732);
+          ctx.fillText('any tilted poster, photo, or document.', 48, 768);
+
+          // Bottom architectural checkerboard strip
+          for (let r = 0; r < 2; r++) {
+            for (let c = 0; c < 11; c++) {
+              ctx.fillStyle = (r + c) % 2 === 0 ? '#0f172a' : '#e2e8f0';
+              ctx.fillRect(48 + c * 60.3, 830 + r * 60, 60.5, 60);
+            }
+          }
+
+          ctx.fillStyle = '#64748b';
+          ctx.font = '700 18px Inter, sans-serif';
+          ctx.fillText('RECTIFY STUDIO · 2026', 48, 992);
+          ctx.textAlign = 'right';
+          ctx.fillText('A4 / SWISS GRID', 712, 992);
+
+          // Subtle border inside poster
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(2, 2, flat.width - 4, flat.height - 4);
+
+          trueQuad = [
+            { x: 350, y: 120 },
+            { x: 870, y: 78 },
+            { x: 1030, y: 810 },
+            { x: 245, y: 878 },
+          ];
+
+          sceneBg = (sCtx, w, h) => {
+            const grad = sCtx.createLinearGradient(0, 0, w, h);
+            grad.addColorStop(0, '#1e293b');
+            grad.addColorStop(0.5, '#0f172a');
+            grad.addColorStop(1, '#1e1b4b');
+            sCtx.fillStyle = grad;
+            sCtx.fillRect(0, 0, w, h);
+            // Subtle desk planks
+            sCtx.strokeStyle = 'rgba(255,255,255,0.035)';
+            sCtx.lineWidth = 2;
+            for (let y = 0; y < h; y += 72) {
+              sCtx.beginPath();
+              sCtx.moveTo(0, y);
+              sCtx.lineTo(w, y);
+              sCtx.stroke();
+            }
+          };
+        } else if (sampleKey === 'whiteboard') {
+          // Sample 2: Office Whiteboard captured from an oblique angle
+          flat.width = 1040;
+          flat.height = 720;
+          const ctx = flat.getContext('2d');
+
+          // Whiteboard enamel surface
+          ctx.fillStyle = '#f1f5f9';
+          ctx.fillRect(0, 0, flat.width, flat.height);
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 18;
+          ctx.strokeRect(9, 9, flat.width - 18, flat.height - 18);
+
+          // Title in marker blue
+          ctx.fillStyle = '#1d4ed8';
+          ctx.font = '700 44px Inter, sans-serif';
+          ctx.fillText('Q4 Product Architecture Sprint', 64, 98);
+          ctx.strokeStyle = '#1d4ed8';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(64, 114);
+          ctx.lineTo(680, 114);
+          ctx.stroke();
+
+          // Flowchart boxes
+          const boxes = [
+            { x: 70, y: 175, w: 230, h: 120, color: '#0f766e', title: '1. Capture', sub: 'Skewed Photo' },
+            { x: 400, y: 175, w: 230, h: 120, color: '#4338ca', title: '2. 4 Points', sub: 'Compute H (3×3)' },
+            { x: 730, y: 175, w: 230, h: 120, color: '#b45309', title: '3. Unwarp', sub: 'Bilinear Sample' },
+          ];
+
+          boxes.forEach((b) => {
+            ctx.fillStyle = '#ffffff';
+            drawRoundedRect(ctx, b.x, b.y, b.w, b.h, 16);
+            ctx.fill();
+            ctx.strokeStyle = b.color;
+            ctx.lineWidth = 5;
+            ctx.stroke();
+
+            ctx.fillStyle = b.color;
+            ctx.font = '700 28px Inter, sans-serif';
+            ctx.fillText(b.title, b.x + 24, b.y + 52);
+            ctx.fillStyle = '#334155';
+            ctx.font = '500 20px Inter, sans-serif';
+            ctx.fillText(b.sub, b.x + 24, b.y + 88);
+          });
+
+          // Connecting arrows
+          ctx.strokeStyle = '#334155';
+          ctx.lineWidth = 5;
+          [306, 636].forEach((ax) => {
+            ctx.beginPath();
+            ctx.moveTo(ax, 235);
+            ctx.lineTo(ax + 86, 235);
+            ctx.lineTo(ax + 68, 220);
+            ctx.moveTo(ax + 86, 235);
+            ctx.lineTo(ax + 68, 250);
+            ctx.stroke();
+          });
+
+          // Bullet notes
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '700 28px Inter, sans-serif';
+          ctx.fillText('Key Action Items:', 70, 385);
+          ctx.font = '500 24px Inter, sans-serif';
+          const notes = [
+            '• Try switching Image Enhancement to "Doc Scan" or "B&W"',
+            '• Set Aspect Ratio to 4:3 or 16:9 for slide-ready exports',
+            '• Use keyboard arrow keys for 1px corner alignment',
+            '• Export lossless PNG or compact JPG at full resolution',
+          ];
+          notes.forEach((line, idx) => {
+            ctx.fillStyle = idx % 2 === 0 ? '#1e293b' : '#334155';
+            ctx.fillText(line, 76, 442 + idx * 54);
+          });
+
+          trueQuad = [
+            { x: 155, y: 150 },
+            { x: 1090, y: 235 },
+            { x: 1125, y: 740 },
+            { x: 118, y: 830 },
+          ];
+
+          sceneBg = (sCtx, w, h) => {
+            const grad = sCtx.createLinearGradient(0, 0, w, 0);
+            grad.addColorStop(0, '#334155');
+            grad.addColorStop(1, '#1e293b');
+            sCtx.fillStyle = grad;
+            sCtx.fillRect(0, 0, w, h);
+          };
+        } else {
+          // Sample 3: Calibration Architectural Blueprint Grid
+          flat.width = 960;
+          flat.height = 960;
+          const ctx = flat.getContext('2d');
+
+          ctx.fillStyle = '#0c4a6e';
+          ctx.fillRect(0, 0, 960, 960);
+
+          // Fine blueprint grid
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.22)';
+          ctx.lineWidth = 1.5;
+          for (let i = 0; i <= 960; i += 48) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i, 960);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(0, i);
+            ctx.lineTo(960, i);
+            ctx.stroke();
+          }
+
+          // Major border & geometric calibration rings
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 6;
+          ctx.strokeRect(48, 48, 864, 864);
+
+          ctx.lineWidth = 4;
+          [140, 260, 360].forEach((r) => {
+            ctx.beginPath();
+            ctx.arc(480, 480, r, 0, Math.PI * 2);
+            ctx.stroke();
+          });
+
+          // Crosshair axes
+          ctx.beginPath();
+          ctx.moveTo(48, 480);
+          ctx.lineTo(912, 480);
+          ctx.moveTo(480, 48);
+          ctx.lineTo(480, 912);
+          ctx.stroke();
+
+          // Diagonal braces
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(220, 220, 520, 520);
+
+          ctx.fillStyle = '#f0f9ff';
+          ctx.font = '700 34px Inter, sans-serif';
+          ctx.fillText('CALIBRATION PLAN · 1:1', 80, 110);
+          ctx.font = '500 22px Inter, sans-serif';
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillText('VERIFY ORTHOGONAL RECTIFICATION', 80, 882);
+
+          trueQuad = [
+            { x: 390, y: 145 },
+            { x: 965, y: 205 },
+            { x: 1095, y: 790 },
+            { x: 180, y: 845 },
+          ];
+
+          sceneBg = (sCtx, w, h) => {
+            const grad = sCtx.createRadialGradient(w * 0.5, h * 0.5, 80, w * 0.5, h * 0.5, w * 0.7);
+            grad.addColorStop(0, '#1e293b');
+            grad.addColorStop(1, '#020617');
+            sCtx.fillStyle = grad;
+            sCtx.fillRect(0, 0, w, h);
+          };
+        }
+
+        const sceneCanvas = projectFlatArtOntoScene(flat, sceneW, sceneH, trueQuad, sceneBg);
+
+        // Place initial handles slightly offset from true corners so the user immediately
+        // sees the quad cleanly snapped onto the skewed object and can test tweaking it!
+        state.aspectPreset = sampleKey === 'blueprint' ? '1:1' : 'auto';
+        state.aspectSwapped = false;
+        state.filter = 'none';
+        syncControlButtonStyles();
+        setSourceFromCanvas(sceneCanvas, trueQuad, `sample-${sampleKey}-fixed`);
+      }
+
+      // -----------------------------------------------------------------------
+      // Pointer Interaction (Unified Mouse, Stylus & Touch)
+      // -----------------------------------------------------------------------
+      function getCanvasLocalCoords(e) {
+        const rect = els.sourceCanvas.getBoundingClientRect();
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        };
+      }
+
+      function findNearestCorner(vx, vy, hitRadius) {
+        let bestIdx = -1;
+        let bestDist = hitRadius;
+        for (let i = 0; i < 4; i++) {
+          const vp = imgToView(state.corners[i]);
+          const d = Math.hypot(vp.x - vx, vp.y - vy);
+          if (d < bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        return bestIdx;
+      }
+
+      els.sourceCanvas.addEventListener('pointerdown', (e) => {
+        if (state.srcWidth === 0) return;
+        e.preventDefault();
+        state.pointerType = e.pointerType || 'mouse';
+
+        const pos = getCanvasLocalCoords(e);
+        const hitRadius = state.pointerType === 'touch' ? 36 : 22;
+        const cornerIdx = findNearestCorner(pos.x, pos.y, hitRadius);
+
+        if (cornerIdx !== -1) {
+          state.selectedCorner = cornerIdx;
+          state.draggingCorner = cornerIdx;
+          els.sourceCanvas.setPointerCapture(e.pointerId);
+          scheduleUpdate();
+          return;
+        }
+
+        // Allow dragging the entire quadrilateral if clicking inside it
+        const imgPt = viewToImg(pos.x, pos.y);
+        if (isPointInQuad(imgPt, state.corners)) {
+          state.draggingQuad = true;
+          state.dragStartImg = imgPt;
+          state.dragStartCorners = state.corners.map((p) => ({ x: p.x, y: p.y }));
+          els.sourceCanvas.setPointerCapture(e.pointerId);
+          els.sourceCanvas.style.cursor = 'grabbing';
+        }
+      });
+
+      els.sourceCanvas.addEventListener('pointermove', (e) => {
+        if (state.srcWidth === 0) return;
+        const pos = getCanvasLocalCoords(e);
+
+        if (state.draggingCorner !== -1) {
+          e.preventDefault();
+          const imgPt = clampToImage(viewToImg(pos.x, pos.y));
+          state.corners[state.draggingCorner] = imgPt;
+          scheduleUpdate();
+          return;
+        }
+
+        if (state.draggingQuad) {
+          e.preventDefault();
+          const imgPt = viewToImg(pos.x, pos.y);
+          let dx = imgPt.x - state.dragStartImg.x;
+          let dy = imgPt.y - state.dragStartImg.y;
+
+          // Keep all 4 corners strictly within source image boundaries
+          const minX = Math.min(...state.dragStartCorners.map((p) => p.x));
+          const maxX = Math.max(...state.dragStartCorners.map((p) => p.x));
+          const minY = Math.min(...state.dragStartCorners.map((p) => p.y));
+          const maxY = Math.max(...state.dragStartCorners.map((p) => p.y));
+
+          dx = Math.max(-minX, Math.min(state.srcWidth - maxX, dx));
+          dy = Math.max(-minY, Math.min(state.srcHeight - maxY, dy));
+
+          for (let i = 0; i < 4; i++) {
+            state.corners[i] = {
+              x: state.dragStartCorners[i].x + dx,
+              y: state.dragStartCorners[i].y + dy,
+            };
+          }
+          scheduleUpdate();
+          return;
+        }
+
+        // Hover feedback for mouse users
+        if (e.pointerType !== 'touch') {
+          const hit = findNearestCorner(pos.x, pos.y, 20);
+          if (hit !== state.hoverCorner) {
+            state.hoverCorner = hit;
+            renderSourceCanvas();
+          }
+          if (hit !== -1) {
+            els.sourceCanvas.style.cursor = 'grab';
+          } else if (isPointInQuad(viewToImg(pos.x, pos.y), state.corners)) {
+            els.sourceCanvas.style.cursor = 'move';
+          } else {
+            els.sourceCanvas.style.cursor = 'crosshair';
+          }
+        }
+      });
+
+      function endPointerDrag(e) {
+        if (state.draggingCorner !== -1 || state.draggingQuad) {
+          state.draggingCorner = -1;
+          state.draggingQuad = false;
+          els.sourceCanvas.style.cursor = 'crosshair';
+          try {
+            els.sourceCanvas.releasePointerCapture(e.pointerId);
+          } catch (_) {}
+          scheduleUpdate();
+        }
+      }
+
+      els.sourceCanvas.addEventListener('pointerup', endPointerDrag);
+      els.sourceCanvas.addEventListener('pointercancel', endPointerDrag);
+
+      // -----------------------------------------------------------------------
+      // Corner Utility Actions (Rotate, Auto-Order, Reset, Keyboard Nudge)
+      // -----------------------------------------------------------------------
+
+      // Cycle corner assignments clockwise (effectively rotates output by 90° CCW)
+      els.rotateCornersBtn.addEventListener('click', () => {
+        const [tl, tr, br, bl] = state.corners;
+        state.corners = [bl, tl, tr, br];
+        scheduleUpdate();
+        showToast('Rotated corner orientation by 90°', 'info');
+      });
+
+      // Automatically sort points clockwise starting from Top-Left
+      els.sortCornersBtn.addEventListener('click', () => {
+        const cx = state.corners.reduce((s, p) => s + p.x, 0) / 4;
+        const cy = state.corners.reduce((s, p) => s + p.y, 0) / 4;
+
+        // Sort clockwise around centroid
+        const sorted = [...state.corners].sort(
+          (a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx)
+        );
+
+        // Find the top-leftmost point (minimum x + y) and rotate array so it is index 0
+        let tlIdx = 0;
+        let minSum = Infinity;
+        sorted.forEach((p, i) => {
+          const sum = p.x + p.y;
+          if (sum < minSum) {
+            minSum = sum;
+            tlIdx = i;
+          }
+        });
+
+        state.corners = [
+          sorted[tlIdx],
+          sorted[(tlIdx + 1) % 4],
+          sorted[(tlIdx + 2) % 4],
+          sorted[(tlIdx + 3) % 4],
+        ];
+        scheduleUpdate();
+        showToast('Corners auto-ordered (TL → TR → BR → BL)', 'success');
+      });
+
+      // Reset corners to clean 14% inset rectangle
+      els.resetCornersBtn.addEventListener('click', () => {
+        resetCornersToInset();
+        scheduleUpdate();
+        showToast('Corners reset to default frame', 'info');
+      });
+
+      // Toggle perspective alignment grid
+      els.toggleGridBtn.addEventListener('click', () => {
+        state.showGrid = !state.showGrid;
+        syncControlButtonStyles();
+        renderSourceCanvas();
+      });
+
+      // Corner selector pills
+      document.querySelectorAll('.corner-select-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedCorner = Number(btn.dataset.corner);
+          updateCoordReadout();
+          renderSourceCanvas();
+        });
+      });
+
+      // Micro-nudge buttons
+      document.querySelectorAll('.nudge-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const [dx, dy] = btn.dataset.nudge.split(',').map(Number);
+          nudgeSelectedCorner(dx, dy);
+        });
+      });
+
+      function nudgeSelectedCorner(dx, dy) {
+        const pt = state.corners[state.selectedCorner];
+        state.corners[state.selectedCorner] = clampToImage({
+          x: pt.x + dx,
+          y: pt.y + dy,
+        });
+        scheduleUpdate();
+      }
+
+      // Keyboard precision nudging (Arrow keys = 1px, Shift+Arrow = 10px, 1-4 selects corner)
+      window.addEventListener('keydown', (e) => {
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+        if (e.key === 'Escape' && !els.lightboxModal.classList.contains('hidden')) {
+          closeLightbox();
+          return;
+        }
+
+        if (['1', '2', '3', '4'].includes(e.key)) {
+          state.selectedCorner = Number(e.key) - 1;
+          updateCoordReadout();
+          renderSourceCanvas();
+          return;
+        }
+
+        const step = e.shiftKey ? 10 : 1;
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          nudgeSelectedCorner(-step, 0);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          nudgeSelectedCorner(step, 0);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          nudgeSelectedCorner(0, -step);
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          nudgeSelectedCorner(0, step);
+        }
+      });
+
+      // -----------------------------------------------------------------------
+      // Output Settings Controls (Aspect Ratio, Filter, Flip, Format)
+      // -----------------------------------------------------------------------
+      document.querySelectorAll('.aspect-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.aspectPreset = btn.dataset.aspect;
+          state.aspectSwapped = false;
+          syncControlButtonStyles();
+          scheduleUpdate();
+        });
+      });
+
+      els.swapAspectBtn.addEventListener('click', () => {
+        state.aspectSwapped = !state.aspectSwapped;
+        scheduleUpdate();
+      });
+
+      [els.customW, els.customH].forEach((input) => {
+        input.addEventListener('input', () => {
+          state.customW = Math.max(1, parseFloat(els.customW.value) || 1);
+          state.customH = Math.max(1, parseFloat(els.customH.value) || 1);
+          scheduleUpdate();
+        });
+      });
+
+      document.querySelectorAll('.filter-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.filter = btn.dataset.filter;
+          syncControlButtonStyles();
+          scheduleUpdate();
+        });
+      });
+
+      document.querySelectorAll('.format-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.exportFormat = btn.dataset.format;
+          syncControlButtonStyles();
+        });
+      });
+
+      els.flipHBtn.addEventListener('click', () => {
+        state.flipH = !state.flipH;
+        syncControlButtonStyles();
+        scheduleUpdate();
+      });
+
+      // Sample buttons
+      document.querySelectorAll('.sample-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          loadProceduralSample(btn.dataset.sample);
+        });
+      });
+
+      // -----------------------------------------------------------------------
+      // Full-Resolution Export & Lightbox Modal
+      // -----------------------------------------------------------------------
+      function exportFullResolution() {
+        if (!state.isConvex) {
+          showToast('Fix overlapping corners before downloading.', 'warning');
+          return;
+        }
+
+        try {
+          const exportCanvas = document.createElement('canvas');
+          const dims = renderRectifiedToCanvas(exportCanvas, null);
+          if (!dims) throw new Error('Unable to compute homography');
+
+          const mime = state.exportFormat === 'jpeg' ? 'image/jpeg' : 'image/png';
+          const ext = state.exportFormat === 'jpeg' ? 'jpg' : 'png';
+          const quality = state.exportFormat === 'jpeg' ? 0.94 : undefined;
+
+          exportCanvas.toBlob(
+            (blob) => {
+              if (!blob) {
+                showToast('Export failed — browser could not encode image.', 'error');
+                return;
+              }
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `${state.fileName}.${ext}`;
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 2000);
+              showToast(`Downloaded ${dims.width} × ${dims.height}px ${ext.toUpperCase()}`, 'success');
+            },
+            mime,
+            quality
+          );
+        } catch (err) {
+          console.error(err);
+          showToast('An error occurred during full-resolution export.', 'error');
+        }
+      }
+
+      els.downloadBtn.addEventListener('click', exportFullResolution);
+      els.lightboxDownloadBtn.addEventListener('click', exportFullResolution);
+
+      function openLightbox() {
+        if (!state.isConvex) {
+          showToast('Fix overlapping corners to inspect the full result.', 'warning');
+          return;
+        }
+        const dims = renderRectifiedToCanvas(els.lightboxCanvas, null);
+        if (dims) {
+          els.lightboxDims.textContent = `${dims.width} × ${dims.height} px`;
+          els.lightboxModal.classList.remove('hidden');
+          els.lightboxModal.classList.add('flex');
+        }
+      }
+
+      function closeLightbox() {
+        els.lightboxModal.classList.add('hidden');
+        els.lightboxModal.classList.remove('flex');
+      }
+
+      els.expandPreviewBtn.addEventListener('click', openLightbox);
+      els.closeLightboxBtn.addEventListener('click', closeLightbox);
+      els.lightboxModal.addEventListener('click', (e) => {
+        if (e.target === els.lightboxModal) closeLightbox();
+      });
+
+      // -----------------------------------------------------------------------
+      // Upload, Drag & Drop, and Clipboard Paste Support
+      // -----------------------------------------------------------------------
+      els.uploadBtn.addEventListener('click', () => els.fileInput.click());
+
+      els.fileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) loadUserImageFile(file);
+        els.fileInput.value = '';
+      });
+
+      let dragDepth = 0;
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragDepth++;
+        els.dropOverlay.classList.remove('hidden');
+        els.dropOverlay.classList.add('flex');
+      });
+
+      window.addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+
+      window.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+          els.dropOverlay.classList.add('hidden');
+          els.dropOverlay.classList.remove('flex');
+        }
+      });
+
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        els.dropOverlay.classList.add('hidden');
+        els.dropOverlay.classList.remove('flex');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) loadUserImageFile(file);
+      });
+
+      // Clipboard Paste (Ctrl+V / Cmd+V)
+      window.addEventListener('paste', (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+              loadUserImageFile(file);
+              break;
+            }
+          }
+        }
+      });
+
+      // -----------------------------------------------------------------------
+      // Mobile Tabs, Theme Toggle & Responsive Resize Handling
+      // -----------------------------------------------------------------------
+      function setMobileTab(tab) {
+        state.mobileTab = tab;
+        const isDesktop = window.innerWidth >= 1024;
+        if (isDesktop) {
+          els.sourcePanel.classList.remove('hidden');
+          els.resultPanel.classList.remove('hidden');
+          els.resultPanel.classList.add('flex');
+          return;
+        }
+
+        if (tab === 'source') {
+          els.sourcePanel.classList.remove('hidden');
+          els.resultPanel.classList.add('hidden');
+          els.resultPanel.classList.remove('flex');
+          els.mobileTabSource.className =
+            'rounded-xl py-2.5 text-xs font-semibold transition bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm';
+          els.mobileTabResult.className =
+            'rounded-xl py-2.5 text-xs font-semibold transition text-slate-600 dark:text-slate-400';
+          requestAnimationFrame(() => {
+            updateViewTransform();
+            renderSourceCanvas();
+          });
+        } else {
+          els.sourcePanel.classList.add('hidden');
+          els.resultPanel.classList.remove('hidden');
+          els.resultPanel.classList.add('flex');
+          els.mobileTabResult.className =
+            'rounded-xl py-2.5 text-xs font-semibold transition bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm';
+          els.mobileTabSource.className =
+            'rounded-xl py-2.5 text-xs font-semibold transition text-slate-600 dark:text-slate-400';
+          performRenderPass();
+        }
+      }
+
+      els.mobileTabSource.addEventListener('click', () => setMobileTab('source'));
+      els.mobileTabResult.addEventListener('click', () => setMobileTab('result'));
+
+      els.themeToggleBtn.addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+      });
+
+      // Keep source canvas crisp and centered on window resize
+      const resizeObserver = new ResizeObserver(() => {
+        updateViewTransform();
+        renderSourceCanvas();
+      });
+      resizeObserver.observe(els.sourceCanvasWrapper);
+
+      window.addEventListener('resize', () => {
+        setMobileTab(state.mobileTab);
+      });
+
+      // -----------------------------------------------------------------------
+      // Initialization
+      // -----------------------------------------------------------------------
+      window.addEventListener('DOMContentLoaded', () => {
+        setMobileTab('source');
+        loadProceduralSample('poster');
+      });
+    })();
+  </script>
+</body>
+</html>

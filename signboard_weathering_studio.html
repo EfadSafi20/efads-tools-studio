@@ -1,0 +1,2386 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BanglaSign Weathering Studio — Signboard Grime & Fade Tool</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- JSZip for packaging full-resolution batch PNG exports into a single ZIP -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Google Fonts: Inter for UI, Hind Siliguri for authentic sample Bangladeshi signboards -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        bengali: ['Hind Siliguri', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Custom sleek range slider styling for fine-grained texture controls */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            height: 6px;
+            border-radius: 9999px;
+            background: #27272a;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 16px;
+            width: 16px;
+            border-radius: 9999px;
+            background: #f59e0b;
+            border: 2px solid #18181b;
+            margin-top: -5px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+            transition: transform 0.12s ease, background-color 0.12s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background: #fbbf24;
+        }
+        input[type="range"]::-moz-range-track {
+            height: 6px;
+            border-radius: 9999px;
+            background: #27272a;
+        }
+        input[type="range"]::-moz-range-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 9999px;
+            background: #f59e0b;
+            border: 2px solid #18181b;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Checkerboard background behind transparent PNG textures */
+        .checkerboard-bg {
+            background-color: #18181b;
+            background-image:
+                linear-gradient(45deg, #222226 25%, transparent 25%),
+                linear-gradient(-45deg, #222226 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #222226 75%),
+                linear-gradient(-45deg, transparent 75%, #222226 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+
+        /* Custom subtle scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #121215;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #3f3f46;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #52525b;
+        }
+    </style>
+</head>
+<body class="bg-zinc-950 text-zinc-100 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
+
+    <!-- Top Application Header -->
+    <header class="sticky top-0 z-30 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <!-- Brand Title -->
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-amber-900/30 shrink-0">
+                    <svg class="w-5 h-5 text-zinc-950" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V6z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 9h8M8 13h5M16 18v2M8 18v2" />
+                    </svg>
+                </div>
+                <div class="truncate">
+                    <h1 class="text-sm sm:text-base font-bold tracking-tight text-zinc-100 truncate">
+                        Signboard Weathering Studio
+                    </h1>
+                    <p class="text-[11px] sm:text-xs text-zinc-400 truncate hidden sm:block">
+                        Authentic Bangladeshi faded tint, monsoon grime &amp; rust overlays
+                    </p>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="flex items-center gap-2 sm:gap-3 shrink-0">
+                <!-- Hidden Multi-File Input -->
+                <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" multiple class="hidden">
+
+                <button id="uploadBtn" type="button"
+                    class="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] text-zinc-100 text-xs sm:text-sm font-medium border border-zinc-700/80 transition cursor-pointer">
+                    <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                    </svg>
+                    <span>Import Texture(s)</span>
+                </button>
+
+                <button id="exportBtn" type="button"
+                    class="inline-flex items-center gap-2 px-3 sm:px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] text-zinc-100 text-xs sm:text-sm font-medium border border-zinc-700/80 transition cursor-pointer"
+                    title="Export currently active signboard at full resolution">
+                    <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span class="hidden sm:inline">Export PNG</span>
+                    <span class="sm:hidden">PNG</span>
+                </button>
+
+                <button id="exportBatchBtn" type="button"
+                    class="inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-zinc-950 text-xs sm:text-sm font-semibold shadow-lg shadow-amber-500/20 transition cursor-pointer"
+                    title="Render and download all queued signboards as a single ZIP of full-res PNGs">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                    </svg>
+                    <span>Export All</span>
+                    <span id="batchExportCount" class="px-1.5 py-0.5 rounded-md bg-zinc-950/20 text-[11px] font-bold">1</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace Layout -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-6 p-3 sm:p-5 lg:p-6">
+
+        <!-- Left / Main Preview Stage (8 columns on desktop) -->
+        <section class="lg:col-span-8 flex flex-col gap-3 min-w-0">
+
+            <!-- Preview Toolbar -->
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-zinc-900/80 border border-zinc-800/80 rounded-2xl px-3.5 py-2.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <!-- Split View Toggle -->
+                    <button id="splitToggleBtn" type="button"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70 transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16M4 6h5a2 2 0 012 2v8a2 2 0 01-2 2H4V6zm16 0h-5a2 2 0 00-2 2v8a2 2 0 002 2h5V6z" />
+                        </svg>
+                        <span id="splitToggleLabel">Split Compare: OFF</span>
+                    </button>
+
+                    <!-- Hold to Peek Original -->
+                    <button id="peekOriginalBtn" type="button"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70 transition select-none cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-zinc-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                        </svg>
+                        <span>Hold: Original</span>
+                    </button>
+
+                    <!-- Randomize Pattern Seed -->
+                    <button id="randomizeSeedBtn" type="button"
+                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70 transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                        </svg>
+                        <span>New Wear Pattern</span>
+                    </button>
+                </div>
+
+                <!-- Active File Name, Prev/Next Switcher & Resolution Badge -->
+                <div class="flex items-center gap-2 text-xs text-zinc-400 flex-wrap">
+                    <div class="flex items-center gap-1 bg-zinc-950/70 border border-zinc-800 rounded-xl p-0.5">
+                        <button id="prevItemBtn" type="button" title="Previous signboard (Left Arrow)"
+                            class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-300 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+                            </svg>
+                        </button>
+                        <span id="batchIndexBadge" class="px-1.5 font-mono text-[11px] text-zinc-300 select-none">1 / 1</span>
+                        <button id="nextItemBtn" type="button" title="Next signboard (Right Arrow)"
+                            class="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-300 disabled:opacity-35 disabled:cursor-not-allowed transition cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <input id="activeNameInput" type="text" value="mayer-doa-store-signboard" aria-label="Active signboard filename"
+                        class="w-36 sm:w-48 px-2.5 py-1 rounded-lg bg-zinc-950/80 border border-zinc-800 focus:border-amber-500/70 focus:outline-none text-[11px] font-medium text-zinc-200 truncate"
+                        placeholder="signboard-name">
+
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-950/70 border border-zinc-800 font-mono text-[11px] text-zinc-300" id="resolutionBadge">
+                        1400 &times; 600 px
+                    </span>
+                </div>
+            </div>
+
+            <!-- Interactive Canvas Preview Stage & Drag-and-Drop Zone -->
+            <div id="dropZone"
+                class="relative w-full min-h-[280px] sm:min-h-[400px] lg:min-h-[460px] rounded-2xl border border-zinc-800/90 checkerboard-bg overflow-hidden flex items-center justify-center p-3 sm:p-6 transition">
+
+                <!-- Canvas + Split Compare Wrapper -->
+                <div class="relative inline-flex items-center justify-center max-w-full max-h-[60vh]">
+                    <canvas id="previewCanvas"
+                        class="block max-w-full max-h-[60vh] w-auto h-auto rounded-lg shadow-2xl shadow-black/60"></canvas>
+
+                    <!-- Draggable Before / After Split Compare Overlay -->
+                    <div id="splitOverlay"
+                        class="hidden absolute inset-0 cursor-ew-resize select-none touch-none rounded-lg overflow-hidden">
+                        <div id="splitLine"
+                            class="absolute top-0 bottom-0 w-0.5 bg-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.8)] -translate-x-1/2"
+                            style="left: 50%;">
+                            <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-amber-500 border-2 border-zinc-950 text-zinc-950 flex items-center justify-center shadow-lg">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l-3 3 3 3m8-6l3 3-3 3" />
+                                </svg>
+                            </div>
+                        </div>
+                        <span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-md bg-zinc-950/75 border border-zinc-700/70 text-[10px] font-semibold uppercase tracking-wider text-zinc-200 pointer-events-none">
+                            Original
+                        </span>
+                        <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-md bg-amber-500/90 text-[10px] font-semibold uppercase tracking-wider text-zinc-950 pointer-events-none">
+                            Weathered
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Drag-Over Visual Overlay -->
+                <div id="dragActiveOverlay"
+                    class="hidden absolute inset-0 z-20 bg-zinc-950/85 backdrop-blur-sm border-2 border-dashed border-amber-400 rounded-2xl flex flex-col items-center justify-center gap-2 p-6 text-center pointer-events-none">
+                    <div class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center mb-1">
+                        <svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                        </svg>
+                    </div>
+                    <p class="text-base font-semibold text-amber-200">Drop one or multiple signboard textures here</p>
+                    <p class="text-xs text-zinc-300">PNG, JPG, WebP, or SVG &mdash; batch edits &amp; exports at full original resolution</p>
+                </div>
+            </div>
+
+            <!-- Batch Queue Filmstrip Panel -->
+            <div class="bg-zinc-900/80 border border-zinc-800/80 rounded-2xl p-3 sm:p-4 flex flex-col gap-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Batch Queue</h2>
+                        <span id="queueCountPill" class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 font-mono text-[11px] font-semibold">
+                            1 item
+                        </span>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <button id="addMoreBatchBtn" type="button"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70 transition cursor-pointer">
+                            <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                            </svg>
+                            <span>Add Images</span>
+                        </button>
+                        <button id="randomizeAllSeedsBtn" type="button"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70 transition cursor-pointer"
+                            title="Give every signboard in the batch a unique dirt, streak, and rust layout">
+                            <svg class="w-3.5 h-3.5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                            </svg>
+                            <span>Unique Patterns All</span>
+                        </button>
+                        <button id="clearBatchBtn" type="button"
+                            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-medium bg-zinc-900 hover:bg-rose-950/60 text-zinc-400 hover:text-rose-300 border border-zinc-800 hover:border-rose-500/40 transition cursor-pointer">
+                            <span>Clear Others</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Horizontally Scrollable Thumbnail Strip -->
+                <div id="batchFilmstrip" class="flex items-stretch gap-2.5 overflow-x-auto pb-1">
+                    <!-- Populated dynamically by JS -->
+                </div>
+            </div>
+
+            <!-- Built-in Sample Bangladeshi Signboards Bar -->
+            <div class="bg-zinc-900/70 border border-zinc-800/80 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="text-xs text-zinc-400">
+                    <span class="font-semibold text-zinc-200">Need textures to test?</span>
+                    Add individual samples or load all 3 into the batch queue.
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button type="button" data-sample="store"
+                        class="sample-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70 transition cursor-pointer">
+                        + Red Flex Store
+                    </button>
+                    <button type="button" data-sample="pharmacy"
+                        class="sample-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70 transition cursor-pointer">
+                        + Blue Pharmacy
+                    </button>
+                    <button type="button" data-sample="hardware"
+                        class="sample-btn px-3 py-1.5 rounded-xl text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700/70 transition cursor-pointer">
+                        + Green Tin Board
+                    </button>
+                    <button id="loadAllSamplesBtn" type="button"
+                        class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 transition cursor-pointer">
+                        Load All 3 as Batch
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Sidebar: Presets & Weathering Controls (4 columns on desktop) -->
+        <aside class="lg:col-span-4 mt-4 lg:mt-0 flex flex-col gap-4">
+
+            <!-- Batch Edit Scope & Sync Controls -->
+            <div class="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-3.5 flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Edit Scope</span>
+                    <div class="inline-flex rounded-xl bg-zinc-950 p-1 border border-zinc-800">
+                        <button id="scopeSingleBtn" type="button"
+                            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500 text-zinc-950 transition cursor-pointer">
+                            Active Only
+                        </button>
+                        <button id="scopeAllBtn" type="button"
+                            class="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 transition cursor-pointer">
+                            Batch Edit All
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[11px] text-zinc-400">
+                    <span id="scopeHelperText">Sliders affect only the selected board.</span>
+                    <button id="applyCurrentToAllBtn" type="button"
+                        class="shrink-0 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-zinc-700/70 font-medium transition cursor-pointer">
+                        Copy Look to All
+                    </button>
+                </div>
+            </div>
+
+            <!-- Quick Authentic Presets -->
+            <div class="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-xs font-semibold uppercase tracking-wider text-zinc-400">Weathering Presets</h2>
+                    <button id="resetAllBtn" type="button"
+                        class="text-xs text-zinc-400 hover:text-amber-400 transition font-medium cursor-pointer">
+                        Reset Clean
+                    </button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" data-preset="oldDhaka"
+                        class="preset-btn text-left p-2.5 rounded-xl border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 transition cursor-pointer">
+                        <div class="text-xs font-semibold text-amber-300">Old Dhaka Classic</div>
+                        <div class="text-[11px] text-zinc-400 mt-0.5">Faded, heavy dust &amp; streaks</div>
+                    </button>
+                    <button type="button" data-preset="sunFlex"
+                        class="preset-btn text-left p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 hover:bg-zinc-800/80 transition cursor-pointer">
+                        <div class="text-xs font-semibold text-zinc-200">Sun-Bleached Flex</div>
+                        <div class="text-[11px] text-zinc-400 mt-0.5">Strong UV washout &amp; chalky</div>
+                    </button>
+                    <button type="button" data-preset="monsoon"
+                        class="preset-btn text-left p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 hover:bg-zinc-800/80 transition cursor-pointer">
+                        <div class="text-xs font-semibold text-zinc-200">Monsoon Grime</div>
+                        <div class="text-[11px] text-zinc-400 mt-0.5">Rain drips, damp &amp; moss</div>
+                    </button>
+                    <button type="button" data-preset="rustedTin"
+                        class="preset-btn text-left p-2.5 rounded-xl border border-zinc-800 bg-zinc-950/60 hover:bg-zinc-800/80 transition cursor-pointer">
+                        <div class="text-xs font-semibold text-zinc-200">Rusted Tin Board</div>
+                        <div class="text-[11px] text-zinc-400 mt-0.5">Iron rust edges &amp; bolt tears</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sliders Container -->
+            <div class="bg-zinc-900/90 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-5 lg:max-h-[calc(100vh-390px)] lg:overflow-y-auto">
+
+                <!-- Group 1: Sun Fade & Color Aging -->
+                <div class="space-y-3.5">
+                    <div class="flex items-center gap-2 pb-1.5 border-b border-zinc-800/90">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Sun Bleaching &amp; Fade Tint</h3>
+                    </div>
+
+                    <!-- UV Fade Intensity -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="sunFade" class="text-zinc-300 font-medium">Sun Bleaching (UV Fade)</label>
+                            <span id="val-sunFade" class="font-mono text-amber-400">55%</span>
+                        </div>
+                        <input id="sunFade" type="range" min="0" max="100" value="55" class="w-full">
+                    </div>
+
+                    <!-- Fade Tint Style -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label class="text-zinc-300 font-medium">Faded Tint Tone</label>
+                        </div>
+                        <div class="grid grid-cols-3 gap-1.5">
+                            <button type="button" data-tint="warm"
+                                class="tint-btn px-2 py-1.5 rounded-lg text-[11px] font-medium border border-amber-500/60 bg-amber-500/15 text-amber-200 transition cursor-pointer">
+                                Warm Yellowed
+                            </button>
+                            <button type="button" data-tint="chalky"
+                                class="tint-btn px-2 py-1.5 rounded-lg text-[11px] font-medium border border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200 transition cursor-pointer">
+                                Chalky White
+                            </button>
+                            <button type="button" data-tint="cyan"
+                                class="tint-btn px-2 py-1.5 rounded-lg text-[11px] font-medium border border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200 transition cursor-pointer">
+                                Cyan Flex Fade
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Ink Washout / Contrast Lift -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="inkWashout" class="text-zinc-300 font-medium">Chalky Ink Washout</label>
+                            <span id="val-inkWashout" class="font-mono text-amber-400">40%</span>
+                        </div>
+                        <input id="inkWashout" type="range" min="0" max="100" value="40" class="w-full">
+                    </div>
+                </div>
+
+                <!-- Group 2: Street Dirt, Rain Streaks & Monsoon Damp -->
+                <div class="space-y-3.5">
+                    <div class="flex items-center gap-2 pb-1.5 border-b border-zinc-800/90">
+                        <span class="w-2 h-2 rounded-full bg-stone-400"></span>
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Dirt, Grime &amp; Monsoon</h3>
+                    </div>
+
+                    <!-- Street Dust & Soot -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="dirtGrime" class="text-zinc-300 font-medium">Street Dust &amp; Grime</label>
+                            <span id="val-dirtGrime" class="font-mono text-amber-400">60%</span>
+                        </div>
+                        <input id="dirtGrime" type="range" min="0" max="100" value="60" class="w-full">
+                    </div>
+
+                    <!-- Vertical Monsoon Rain Streaks -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="rainStreaks" class="text-zinc-300 font-medium">Monsoon Rain Streaks</label>
+                            <span id="val-rainStreaks" class="font-mono text-amber-400">65%</span>
+                        </div>
+                        <input id="rainStreaks" type="range" min="0" max="100" value="65" class="w-full">
+                    </div>
+
+                    <!-- Damp & Algae / Moss -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="dampMoss" class="text-zinc-300 font-medium">Damp &amp; Algae Stains</label>
+                            <span id="val-dampMoss" class="font-mono text-amber-400">25%</span>
+                        </div>
+                        <input id="dampMoss" type="range" min="0" max="100" value="25" class="w-full">
+                    </div>
+                </div>
+
+                <!-- Group 3: Rust, Frame Wear & Surface Aging -->
+                <div class="space-y-3.5">
+                    <div class="flex items-center gap-2 pb-1.5 border-b border-zinc-800/90">
+                        <span class="w-2 h-2 rounded-full bg-orange-500"></span>
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-zinc-300">Rust &amp; Physical Wear</h3>
+                    </div>
+
+                    <!-- Edge Rust & Bolt Drips -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="rustWear" class="text-zinc-300 font-medium">Edge Rust &amp; Bolt Drips</label>
+                            <span id="val-rustWear" class="font-mono text-amber-400">40%</span>
+                        </div>
+                        <input id="rustWear" type="range" min="0" max="100" value="40" class="w-full">
+                    </div>
+
+                    <!-- Scratches & Vinyl Creases -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="scratches" class="text-zinc-300 font-medium">Scratches &amp; Flex Creases</label>
+                            <span id="val-scratches" class="font-mono text-amber-400">35%</span>
+                        </div>
+                        <input id="scratches" type="range" min="0" max="100" value="35" class="w-full">
+                    </div>
+
+                    <!-- Frame Edge Shadow & Grime Vignette -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="edgeShadow" class="text-zinc-300 font-medium">Frame Shadow &amp; Vignette</label>
+                            <span id="val-edgeShadow" class="font-mono text-amber-400">45%</span>
+                        </div>
+                        <input id="edgeShadow" type="range" min="0" max="100" value="45" class="w-full">
+                    </div>
+
+                    <!-- Weathered Texture Grain -->
+                    <div>
+                        <div class="flex justify-between text-xs mb-1.5">
+                            <label for="surfaceGrain" class="text-zinc-300 font-medium">Surface Print Grain</label>
+                            <span id="val-surfaceGrain" class="font-mono text-amber-400">30%</span>
+                        </div>
+                        <input id="surfaceGrain" type="range" min="0" max="100" value="30" class="w-full">
+                    </div>
+
+                    <!-- Rusted Mounting Bolts Toggle -->
+                    <label for="showBolts"
+                        class="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-zinc-950/60 border border-zinc-800/90 hover:border-zinc-700 transition cursor-pointer">
+                        <div>
+                            <div class="text-xs font-medium text-zinc-200">Rusted Frame Bolts</div>
+                            <div class="text-[11px] text-zinc-400">Adds corroded corner bolts &amp; rust tears</div>
+                        </div>
+                        <input id="showBolts" type="checkbox" checked
+                            class="w-4 h-4 rounded accent-amber-500 cursor-pointer">
+                    </label>
+                </div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- Batch Export Progress Modal -->
+    <div id="batchProgressModal" class="hidden fixed inset-0 z-50 bg-zinc-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md rounded-2xl bg-zinc-900 border border-zinc-700/80 p-5 shadow-2xl flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <svg class="w-5 h-5 text-amber-400 animate-spin" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                    </svg>
+                    <h3 class="text-sm font-semibold text-zinc-100">Batch Exporting Signboards</h3>
+                </div>
+                <span id="batchProgressCount" class="font-mono text-xs text-amber-400">0 / 0</span>
+            </div>
+
+            <div class="space-y-1.5">
+                <div class="w-full h-2.5 rounded-full bg-zinc-800 overflow-hidden">
+                    <div id="batchProgressBar" class="h-full bg-amber-500 rounded-full transition-all duration-150" style="width: 0%"></div>
+                </div>
+                <p id="batchProgressLabel" class="text-xs text-zinc-400 truncate">Preparing full-resolution PNGs...</p>
+            </div>
+
+            <div class="flex justify-end">
+                <button id="cancelBatchExportBtn" type="button"
+                    class="px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium border border-zinc-700 transition cursor-pointer">
+                    Cancel Export
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Non-blocking Toast Notification Container -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700/80 text-zinc-100 text-xs sm:text-sm font-medium shadow-2xl flex items-center gap-2 opacity-0 pointer-events-none transition-all duration-200 translate-y-2">
+        <span id="toastIcon" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span id="toastMessage">Exported PNG successfully!</span>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * SIGNBOARD WEATHERING STUDIO — PROCEDURAL CANVAS ENGINE
+         * Generates realistic Bangladeshi shop signboard aging:
+         *  - Uneven UV sun bleaching & yellowed/cyan/chalky flex-banner tint
+         *  - Multi-octave street dust, traffic soot & corner grime
+         *  - Organic vertical monsoon rainwater streaks & top-lip runoff
+         *  - Humid damp & greenish-black algae/moss patches
+         *  - Corroded tin-edge rust, mounting bolts & vertical rust tears
+         *  - Flex-banner creases, fine scratches & weathered print grain
+         * Preserves original uploaded alpha channel & exports at 100% native resolution.
+         * ============================================================================
+         */
+
+        // -----------------------------
+        // 1. Application State
+        // -----------------------------
+        const state = {
+            sourceCanvas: null,       // Active full-resolution source image
+            sourceFileName: 'signboard',
+            seed: 4217,               // Active deterministic PRNG seed
+            splitCompare: false,
+            splitRatio: 0.5,
+            isPeekingOriginal: false,
+            tintMode: 'warm',         // 'warm' | 'chalky' | 'cyan'
+            showBolts: true,
+            batchItems: [],           // Array of queued signboard items with independent settings
+            activeItemId: null,       // ID of currently selected item in batchItems
+            batchEditAll: false,      // When true, slider/preset edits sync live to every item in batch
+            exportCancelled: false,   // Cancellation flag for batch ZIP export
+            params: {
+                sunFade: 55,
+                inkWashout: 40,
+                dirtGrime: 60,
+                rainStreaks: 65,
+                dampMoss: 25,
+                rustWear: 40,
+                scratches: 35,
+                edgeShadow: 45,
+                surfaceGrain: 30
+            }
+        };
+
+        // Cached procedural noise canvases (regenerated only when seed changes for fast 60fps sliders)
+        const noiseCache = {
+            seed: null,
+            grimeMap: null,
+            mossMap: null,
+            rustMap: null,
+            grainMap: null,
+            streaksData: [],
+            scratchesData: [],
+            creasesData: []
+        };
+
+        // Authentic Weathering Presets
+        const PRESETS = {
+            oldDhaka: {
+                tintMode: 'warm',
+                showBolts: true,
+                params: {
+                    sunFade: 55, inkWashout: 40, dirtGrime: 60, rainStreaks: 65,
+                    dampMoss: 25, rustWear: 40, scratches: 35, edgeShadow: 45, surfaceGrain: 30
+                }
+            },
+            sunFlex: {
+                tintMode: 'cyan',
+                showBolts: false,
+                params: {
+                    sunFade: 85, inkWashout: 72, dirtGrime: 35, rainStreaks: 28,
+                    dampMoss: 8, rustWear: 10, scratches: 45, edgeShadow: 25, surfaceGrain: 38
+                }
+            },
+            monsoon: {
+                tintMode: 'chalky',
+                showBolts: true,
+                params: {
+                    sunFade: 38, inkWashout: 25, dirtGrime: 75, rainStreaks: 90,
+                    dampMoss: 78, rustWear: 35, scratches: 20, edgeShadow: 62, surfaceGrain: 25
+                }
+            },
+            rustedTin: {
+                tintMode: 'warm',
+                showBolts: true,
+                params: {
+                    sunFade: 62, inkWashout: 45, dirtGrime: 68, rainStreaks: 55,
+                    dampMoss: 30, rustWear: 92, scratches: 68, edgeShadow: 58, surfaceGrain: 42
+                }
+            },
+            clean: {
+                tintMode: 'warm',
+                showBolts: false,
+                params: {
+                    sunFade: 0, inkWashout: 0, dirtGrime: 0, rainStreaks: 0,
+                    dampMoss: 0, rustWear: 0, scratches: 0, edgeShadow: 0, surfaceGrain: 0
+                }
+            }
+        };
+
+        // DOM References
+        const previewCanvas = document.getElementById('previewCanvas');
+        const previewCtx = previewCanvas.getContext('2d');
+        const fileInput = document.getElementById('fileInput');
+        const uploadBtn = document.getElementById('uploadBtn');
+        const exportBtn = document.getElementById('exportBtn');
+        const exportBatchBtn = document.getElementById('exportBatchBtn');
+        const batchExportCount = document.getElementById('batchExportCount');
+        const dropZone = document.getElementById('dropZone');
+        const dragActiveOverlay = document.getElementById('dragActiveOverlay');
+        const resolutionBadge = document.getElementById('resolutionBadge');
+        const splitToggleBtn = document.getElementById('splitToggleBtn');
+        const splitToggleLabel = document.getElementById('splitToggleLabel');
+        const splitOverlay = document.getElementById('splitOverlay');
+        const splitLine = document.getElementById('splitLine');
+        const peekOriginalBtn = document.getElementById('peekOriginalBtn');
+        const randomizeSeedBtn = document.getElementById('randomizeSeedBtn');
+        const resetAllBtn = document.getElementById('resetAllBtn');
+        const showBoltsCheckbox = document.getElementById('showBolts');
+
+        // Batch UI DOM References
+        const batchFilmstrip = document.getElementById('batchFilmstrip');
+        const queueCountPill = document.getElementById('queueCountPill');
+        const batchIndexBadge = document.getElementById('batchIndexBadge');
+        const prevItemBtn = document.getElementById('prevItemBtn');
+        const nextItemBtn = document.getElementById('nextItemBtn');
+        const activeNameInput = document.getElementById('activeNameInput');
+        const addMoreBatchBtn = document.getElementById('addMoreBatchBtn');
+        const randomizeAllSeedsBtn = document.getElementById('randomizeAllSeedsBtn');
+        const clearBatchBtn = document.getElementById('clearBatchBtn');
+        const loadAllSamplesBtn = document.getElementById('loadAllSamplesBtn');
+        const scopeSingleBtn = document.getElementById('scopeSingleBtn');
+        const scopeAllBtn = document.getElementById('scopeAllBtn');
+        const scopeHelperText = document.getElementById('scopeHelperText');
+        const applyCurrentToAllBtn = document.getElementById('applyCurrentToAllBtn');
+        const batchProgressModal = document.getElementById('batchProgressModal');
+        const batchProgressBar = document.getElementById('batchProgressBar');
+        const batchProgressCount = document.getElementById('batchProgressCount');
+        const batchProgressLabel = document.getElementById('batchProgressLabel');
+        const cancelBatchExportBtn = document.getElementById('cancelBatchExportBtn');
+
+        // -----------------------------
+        // 2. Deterministic PRNG & Procedural Noise Generation
+        // -----------------------------
+
+        /**
+         * Mulberry32 deterministic PRNG so wear patterns stay identical between preview and export.
+         */
+        function createRNG(seed) {
+            let a = (seed >>> 0) || 1;
+            return function () {
+                a |= 0;
+                a = (a + 0x6D2B79F5) | 0;
+                let t = Math.imul(a ^ (a >>> 15), 1 | a);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+
+        /**
+         * Generates a 2D Fractal Brownian Motion (FBM) value noise grid for organic clouds/dirt/rust.
+         * Uses smooth bilinear interpolation across multiple octaves.
+         */
+        function generateFBMField(size, octaves, baseFreq, rng) {
+            const field = new Float32Array(size * size);
+            let amplitude = 1.0;
+            let totalAmp = 0;
+
+            for (let oct = 0; oct < octaves; oct++) {
+                const gridRes = Math.max(2, Math.floor(baseFreq * Math.pow(2, oct)));
+                const grid = new Float32Array((gridRes + 1) * (gridRes + 1));
+                for (let i = 0; i < grid.length; i++) {
+                    grid[i] = rng();
+                }
+
+                for (let y = 0; y < size; y++) {
+                    const gy = (y / size) * gridRes;
+                    const y0 = Math.floor(gy);
+                    const y1 = Math.min(gridRes, y0 + 1);
+                    const fy = gy - y0;
+                    const sy = fy * fy * (3 - 2 * fy); // Smoothstep
+
+                    for (let x = 0; x < size; x++) {
+                        const gx = (x / size) * gridRes;
+                        const x0 = Math.floor(gx);
+                        const x1 = Math.min(gridRes, x0 + 1);
+                        const fx = gx - x0;
+                        const sx = fx * fx * (3 - 2 * fx);
+
+                        const v00 = grid[y0 * (gridRes + 1) + x0];
+                        const v10 = grid[y0 * (gridRes + 1) + x1];
+                        const v01 = grid[y1 * (gridRes + 1) + x0];
+                        const v11 = grid[y1 * (gridRes + 1) + x1];
+
+                        const ix0 = v00 + (v10 - v00) * sx;
+                        const ix1 = v01 + (v11 - v01) * sx;
+                        const val = ix0 + (ix1 - ix0) * sy;
+
+                        field[y * size + x] += val * amplitude;
+                    }
+                }
+                totalAmp += amplitude;
+                amplitude *= 0.52;
+            }
+
+            // Normalize to [0, 1]
+            for (let i = 0; i < field.length; i++) {
+                field[i] /= totalAmp;
+            }
+            return field;
+        }
+
+        /**
+         * Builds and caches all procedural texture maps for the current seed.
+         * Calling this only when the seed changes keeps slider updates instantaneous.
+         */
+        function ensureNoiseCache(seed) {
+            if (noiseCache.seed === seed) return;
+            noiseCache.seed = seed;
+            const rng = createRNG(seed);
+
+            const mapSize = 256;
+
+            // 1. Grime & Street Dust Map (warm brownish-grey soot + dusty mottling)
+            const grimeField = generateFBMField(mapSize, 5, 4, rng);
+            const grimeCanvas = document.createElement('canvas');
+            grimeCanvas.width = mapSize;
+            grimeCanvas.height = mapSize;
+            const gCtx = grimeCanvas.getContext('2d');
+            const gImg = gCtx.createImageData(mapSize, mapSize);
+            for (let i = 0; i < grimeField.length; i++) {
+                // Contrast curve to create blotchy clumps of grime
+                let v = Math.max(0, Math.min(1, (grimeField[i] - 0.28) * 1.9));
+                v = v * v;
+                const p = i * 4;
+                // Dirty Dhaka roadside brown-charcoal hue
+                gImg.data[p]     = Math.round(58 + (1 - v) * 45);
+                gImg.data[p + 1] = Math.round(49 + (1 - v) * 38);
+                gImg.data[p + 2] = Math.round(37 + (1 - v) * 28);
+                gImg.data[p + 3] = Math.round(v * 235);
+            }
+            gCtx.putImageData(gImg, 0, 0);
+            noiseCache.grimeMap = grimeCanvas;
+
+            // 2. Damp & Monsoon Algae/Moss Map (dark olive-green / murky teal)
+            const mossField = generateFBMField(mapSize, 5, 5, rng);
+            const mossCanvas = document.createElement('canvas');
+            mossCanvas.width = mapSize;
+            mossCanvas.height = mapSize;
+            const mCtx = mossCanvas.getContext('2d');
+            const mImg = mCtx.createImageData(mapSize, mapSize);
+            for (let y = 0; y < mapSize; y++) {
+                // Concentrate dampness near top & bottom seams
+                const ny = y / mapSize;
+                const edgeBias = Math.max(
+                    Math.pow(1 - ny, 2.2),
+                    Math.pow(ny, 2.6) * 0.9
+                );
+                for (let x = 0; x < mapSize; x++) {
+                    const idx = y * mapSize + x;
+                    const nx = x / mapSize;
+                    const sideBias = Math.max(Math.pow(1 - nx, 3), Math.pow(nx, 3)) * 0.6;
+                    const raw = mossField[idx] * 0.72 + Math.max(edgeBias, sideBias) * 0.55;
+                    let v = Math.max(0, Math.min(1, (raw - 0.54) * 3.1));
+                    const p = idx * 4;
+                    mImg.data[p]     = Math.round(34 + v * 16);
+                    mImg.data[p + 1] = Math.round(56 + v * 20);
+                    mImg.data[p + 2] = Math.round(28 + v * 10);
+                    mImg.data[p + 3] = Math.round(v * 235);
+                }
+            }
+            mCtx.putImageData(mImg, 0, 0);
+            noiseCache.mossMap = mossCanvas;
+
+            // 3. Tin Rust Map (deep iron oxide & burnt orange crusts near perimeter)
+            const rustField = generateFBMField(mapSize, 5, 6, rng);
+            const rustCanvas = document.createElement('canvas');
+            rustCanvas.width = mapSize;
+            rustCanvas.height = mapSize;
+            const rCtx = rustCanvas.getContext('2d');
+            const rImg = rCtx.createImageData(mapSize, mapSize);
+            for (let y = 0; y < mapSize; y++) {
+                const ny = y / mapSize;
+                for (let x = 0; x < mapSize; x++) {
+                    const nx = x / mapSize;
+                    const distEdge = Math.min(nx, 1 - nx, ny, 1 - ny);
+                    // Strong rust right at the metal frame edge, tapering organically inward
+                    const edgeFactor = Math.max(0, 1 - distEdge * 6.5);
+                    const idx = y * mapSize + x;
+                    const combined = rustField[idx] * 0.62 + edgeFactor * 0.68;
+                    let v = Math.max(0, Math.min(1, (combined - 0.57) * 3.6));
+                    const p = idx * 4;
+                    // Blend between bright rust orange and dark iron oxide
+                    const darkCore = Math.max(0, (v - 0.5) * 2);
+                    rImg.data[p]     = Math.round(145 - darkCore * 65);
+                    rImg.data[p + 1] = Math.round(58  - darkCore * 32);
+                    rImg.data[p + 2] = Math.round(24  - darkCore * 12);
+                    rImg.data[p + 3] = Math.round(v * 245);
+                }
+            }
+            rCtx.putImageData(rImg, 0, 0);
+            noiseCache.rustMap = rustCanvas;
+
+            // 4. Fine Weathered Surface Grain (tileable noise)
+            const grainSize = 256;
+            const grainCanvas = document.createElement('canvas');
+            grainCanvas.width = grainSize;
+            grainCanvas.height = grainSize;
+            const grCtx = grainCanvas.getContext('2d');
+            const grImg = grCtx.createImageData(grainSize, grainSize);
+            for (let i = 0; i < grainSize * grainSize; i++) {
+                const n = Math.floor(rng() * 255);
+                const p = i * 4;
+                grImg.data[p] = n;
+                grImg.data[p + 1] = n;
+                grImg.data[p + 2] = n;
+                grImg.data[p + 3] = 255;
+            }
+            grCtx.putImageData(grImg, 0, 0);
+            noiseCache.grainMap = grainCanvas;
+
+            // 5. Monsoon Rain Streak Metadata (normalized coordinates so it scales cleanly to any export resolution!)
+            const streaks = [];
+            const streakCount = 85;
+            for (let i = 0; i < streakCount; i++) {
+                // Bias slightly towards clusters along the top frame
+                const x = rng();
+                const startY = rng() < 0.78 ? 0 : rng() * 0.35;
+                const length = 0.14 + Math.pow(rng(), 1.35) * 0.86;
+                const width = 0.002 + Math.pow(rng(), 2) * 0.014;
+                const opacity = 0.12 + rng() * 0.38;
+                const drift = (rng() - 0.5) * 0.012;
+                const tone = rng() < 0.25 ? 'greenish' : 'soot';
+                streaks.push({ x, startY, length, width, opacity, drift, tone });
+            }
+            noiseCache.streaksData = streaks;
+
+            // 6. Scratches & Chipped Paint Specs
+            const scratches = [];
+            for (let i = 0; i < 65; i++) {
+                scratches.push({
+                    x: rng(),
+                    y: rng(),
+                    len: 0.015 + rng() * 0.09,
+                    angle: (rng() - 0.5) * Math.PI,
+                    width: 0.5 + rng() * 1.4,
+                    bright: rng() > 0.35, // Pale vinyl scuff vs dark scratch
+                    alpha: 0.12 + rng() * 0.32
+                });
+            }
+            noiseCache.scratchesData = scratches;
+
+            // 7. Flex Banner Creases / Fold Lines
+            const creases = [];
+            for (let i = 0; i < 9; i++) {
+                const isHorizontal = rng() > 0.45;
+                creases.push({
+                    isHorizontal,
+                    pos: 0.12 + rng() * 0.76,
+                    tilt: (rng() - 0.5) * 0.06,
+                    alpha: 0.08 + rng() * 0.16
+                });
+            }
+            noiseCache.creasesData = creases;
+        }
+
+        // -----------------------------
+        // 3. Core Weathering Render Pipeline
+        // -----------------------------
+
+        /**
+         * Renders the weathered signboard onto `targetCanvas` at exact width `w` x height `h`,
+         * using `sourceImg` as the base texture and `config` for weathering settings.
+         * Preserves transparency cleanly.
+         */
+        function renderWeatheredSignboard(sourceImg, targetCanvas, w, h, config = state) {
+            ensureNoiseCache(config.seed);
+
+            targetCanvas.width = w;
+            targetCanvas.height = h;
+            const ctx = targetCanvas.getContext('2d');
+            const p = config.params;
+            const tintMode = config.tintMode;
+            const showBolts = config.showBolts;
+
+            // Normalize scale reference so strokes/bolts look identical on 1000px preview & 4000px export
+            const minDim = Math.min(w, h);
+            const scaleFactor = minDim / 600;
+
+            ctx.clearRect(0, 0, w, h);
+
+            // Step A: Draw Base Image with Sun Bleaching (Desaturation + Brightness/Contrast Aging)
+            const fade = p.sunFade / 100;
+            const washout = p.inkWashout / 100;
+
+            ctx.save();
+            // CSS Canvas Filter for authentic UV desaturation & contrast drop
+            const saturateVal = Math.max(0.18, 1 - fade * 0.62);
+            const contrastVal = Math.max(0.55, 1 - fade * 0.24 - washout * 0.18);
+            const brightnessVal = 1 + fade * 0.12 + washout * 0.06;
+            const sepiaVal = tintMode === 'warm' ? fade * 0.34 : fade * 0.08;
+
+            ctx.filter = `saturate(${saturateVal.toFixed(2)}) contrast(${contrastVal.toFixed(2)}) brightness(${brightnessVal.toFixed(2)}) sepia(${sepiaVal.toFixed(2)})`;
+            ctx.drawImage(sourceImg, 0, 0, w, h);
+            ctx.restore();
+
+            // Create an isolated weathering layer so we can mask it to the source image's alpha channel
+            // This ensures transparent cutout PNG signboards keep crisp transparent edges!
+            const fxCanvas = document.createElement('canvas');
+            fxCanvas.width = w;
+            fxCanvas.height = h;
+            const fx = fxCanvas.getContext('2d');
+
+            // Copy faded base onto fxCanvas so blend modes interact naturally
+            fx.drawImage(targetCanvas, 0, 0, w, h);
+
+            // Step B: Faded Tint Wash & Chalky UV Lift (uneven sun exposure from top-center)
+            if (fade > 0.01 || washout > 0.01) {
+                fx.save();
+
+                // Pick faded tint palette common to Bangladeshi outdoor flex & tin boards
+                let tintRGB = '240, 224, 186'; // Warm yellowed sun fade
+                let liftRGB = '235, 228, 212';
+                if (tintMode === 'chalky') {
+                    tintRGB = '232, 234, 232'; // Chalky whitewashed dust fade
+                    liftRGB = '238, 240, 238';
+                } else if (tintMode === 'cyan') {
+                    // Classic flex banner where red/magenta inks bleach fastest leaving a pale cyan-beige cast
+                    tintRGB = '196, 226, 224';
+                    liftRGB = '218, 232, 230';
+                }
+
+                // 1) Lift deep blacks (screen blend gives authentic sun-baked chalky ink look)
+                if (washout > 0.01) {
+                    fx.globalCompositeOperation = 'screen';
+                    const sunGrad = fx.createRadialGradient(w * 0.5, h * 0.38, minDim * 0.08, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+                    sunGrad.addColorStop(0, `rgba(${liftRGB}, ${(washout * 0.36).toFixed(3)})`);
+                    sunGrad.addColorStop(1, `rgba(${liftRGB}, ${(washout * 0.15).toFixed(3)})`);
+                    fx.fillStyle = sunGrad;
+                    fx.fillRect(0, 0, w, h);
+                }
+
+                // 2) Soft tint glaze
+                if (fade > 0.01) {
+                    fx.globalCompositeOperation = 'source-over';
+                    const tintGrad = fx.createLinearGradient(0, 0, 0, h);
+                    tintGrad.addColorStop(0, `rgba(${tintRGB}, ${(fade * 0.24).toFixed(3)})`);
+                    tintGrad.addColorStop(0.55, `rgba(${tintRGB}, ${(fade * 0.16).toFixed(3)})`);
+                    tintGrad.addColorStop(1, `rgba(${tintRGB}, ${(fade * 0.10).toFixed(3)})`);
+                    fx.fillStyle = tintGrad;
+                    fx.fillRect(0, 0, w, h);
+                }
+                fx.restore();
+            }
+
+            // Step C: Street Dust, Traffic Soot & Grime Layer
+            const dirt = p.dirtGrime / 100;
+            if (dirt > 0.01) {
+                fx.save();
+
+                // Dark organic grime patches using multiply
+                fx.globalCompositeOperation = 'multiply';
+                fx.globalAlpha = dirt * 0.82;
+                fx.drawImage(noiseCache.grimeMap, 0, 0, w, h);
+
+                // Second offset pass at flipped orientation for rich non-repetitive soot detail
+                fx.save();
+                fx.translate(w, h);
+                fx.scale(-1, -1);
+                fx.globalAlpha = dirt * 0.45;
+                fx.drawImage(noiseCache.grimeMap, 0, 0, w, h);
+                fx.restore();
+
+                // Bottom road-dust & top exhaust-soot gradient buildup
+                fx.globalCompositeOperation = 'multiply';
+                const sootGrad = fx.createLinearGradient(0, 0, 0, h);
+                sootGrad.addColorStop(0, `rgba(68, 58, 44, ${(dirt * 0.52).toFixed(3)})`);
+                sootGrad.addColorStop(0.22, `rgba(120, 108, 90, ${(dirt * 0.10).toFixed(3)})`);
+                sootGrad.addColorStop(0.76, `rgba(115, 102, 82, ${(dirt * 0.12).toFixed(3)})`);
+                sootGrad.addColorStop(1, `rgba(74, 62, 46, ${(dirt * 0.60).toFixed(3)})`);
+                fx.globalAlpha = 1;
+                fx.fillStyle = sootGrad;
+                fx.fillRect(0, 0, w, h);
+
+                // Subtle dry ochre dust film sitting ON TOP of dark areas
+                fx.globalCompositeOperation = 'source-over';
+                const dustFilm = fx.createLinearGradient(0, h, 0, 0);
+                dustFilm.addColorStop(0, `rgba(164, 146, 118, ${(dirt * 0.22).toFixed(3)})`);
+                dustFilm.addColorStop(0.45, `rgba(155, 140, 118, ${(dirt * 0.08).toFixed(3)})`);
+                dustFilm.addColorStop(1, `rgba(145, 132, 112, ${(dirt * 0.12).toFixed(3)})`);
+                fx.fillStyle = dustFilm;
+                fx.fillRect(0, 0, w, h);
+
+                fx.restore();
+            }
+
+            // Step D: Monsoon Rain Streaks (vertical dirty water drips from top frame)
+            const rain = p.rainStreaks / 100;
+            if (rain > 0.01) {
+                fx.save();
+                fx.globalCompositeOperation = 'multiply';
+
+                // Top horizontal water-runoff shadow bar
+                const topLip = fx.createLinearGradient(0, 0, 0, h * 0.16);
+                topLip.addColorStop(0, `rgba(42, 36, 28, ${(rain * 0.62).toFixed(3)})`);
+                topLip.addColorStop(0.4, `rgba(68, 60, 48, ${(rain * 0.22).toFixed(3)})`);
+                topLip.addColorStop(1, 'rgba(68, 60, 48, 0)');
+                fx.fillStyle = topLip;
+                fx.fillRect(0, 0, w, h * 0.16);
+
+                // Individual organic vertical streaks
+                for (const s of noiseCache.streaksData) {
+                    const sx = s.x * w;
+                    const sy = s.startY * h;
+                    const slen = s.length * h * (0.45 + rain * 0.65);
+                    const sw = Math.max(1.2, s.width * w);
+                    const alpha = s.opacity * rain;
+
+                    const grad = fx.createLinearGradient(sx, sy, sx + s.drift * w, sy + slen);
+                    if (s.tone === 'greenish') {
+                        grad.addColorStop(0, `rgba(48, 56, 38, ${alpha.toFixed(3)})`);
+                        grad.addColorStop(0.55, `rgba(64, 66, 48, ${(alpha * 0.55).toFixed(3)})`);
+                        grad.addColorStop(1, 'rgba(64, 66, 48, 0)');
+                    } else {
+                        grad.addColorStop(0, `rgba(54, 46, 36, ${alpha.toFixed(3)})`);
+                        grad.addColorStop(0.6, `rgba(74, 64, 52, ${(alpha * 0.5).toFixed(3)})`);
+                        grad.addColorStop(1, 'rgba(74, 64, 52, 0)');
+                    }
+
+                    fx.strokeStyle = grad;
+                    fx.lineWidth = sw;
+                    fx.lineCap = 'round';
+                    fx.beginPath();
+                    fx.moveTo(sx, sy);
+                    fx.quadraticCurveTo(
+                        sx + s.drift * w * 0.6,
+                        sy + slen * 0.5,
+                        sx + s.drift * w,
+                        sy + slen
+                    );
+                    fx.stroke();
+                }
+                fx.restore();
+            }
+
+            // Step E: Humid Dampness & Greenish-Black Algae / Moss
+            const moss = p.dampMoss / 100;
+            if (moss > 0.01) {
+                fx.save();
+                fx.globalCompositeOperation = 'multiply';
+                fx.globalAlpha = moss * 0.92;
+                fx.drawImage(noiseCache.mossMap, 0, 0, w, h);
+
+                // Slight matte green-grey surface tint so moss is visible even on dark signboards
+                fx.globalCompositeOperation = 'source-over';
+                fx.globalAlpha = moss * 0.32;
+                fx.drawImage(noiseCache.mossMap, 0, 0, w, h);
+                fx.restore();
+            }
+
+            // Step F: Edge Rust, Corroded Frame & Optional Rusted Mounting Bolts
+            const rust = p.rustWear / 100;
+            if (rust > 0.01) {
+                fx.save();
+                // Multiply pass blends rust into painted surface
+                fx.globalCompositeOperation = 'multiply';
+                fx.globalAlpha = Math.min(1, rust * 0.95);
+                fx.drawImage(noiseCache.rustMap, 0, 0, w, h);
+
+                // Source-over pass gives opaque crusty iron-oxide buildup over dark inks
+                fx.globalCompositeOperation = 'source-over';
+                fx.globalAlpha = rust * 0.68;
+                fx.drawImage(noiseCache.rustMap, 0, 0, w, h);
+                fx.restore();
+            }
+
+            // Optional Rusted Corner/Edge Bolts with Vertical Rust Tears
+            if (showBolts && (rust > 0.05 || rain > 0.1 || dirt > 0.1)) {
+                fx.save();
+                const marginX = Math.max(14, w * 0.032);
+                const marginY = Math.max(14, h * 0.065);
+                const boltRadius = Math.max(3.5, 5.2 * scaleFactor);
+
+                // Top & bottom bolt positions (corners + optional center bolts for wide boards)
+                const boltPoints = [
+                    { x: marginX, y: marginY, isTop: true },
+                    { x: w - marginX, y: marginY, isTop: true },
+                    { x: marginX, y: h - marginY, isTop: false },
+                    { x: w - marginX, y: h - marginY, isTop: false }
+                ];
+                if (w / h > 1.65) {
+                    boltPoints.push({ x: w * 0.5, y: marginY, isTop: true });
+                    boltPoints.push({ x: w * 0.5, y: h - marginY, isTop: false });
+                }
+
+                const tearStrength = Math.max(rust, rain * 0.55);
+
+                for (const b of boltPoints) {
+                    // Vertical rust drip tear running down from each bolt
+                    const dripLen = (b.isTop ? h * 0.26 : h * 0.09) * (0.4 + tearStrength * 0.8);
+                    const dripW = boltRadius * 2.1;
+                    const dripGrad = fx.createLinearGradient(b.x, b.y, b.x, b.y + dripLen);
+                    dripGrad.addColorStop(0, `rgba(118, 44, 16, ${(0.55 * tearStrength).toFixed(3)})`);
+                    dripGrad.addColorStop(0.45, `rgba(136, 58, 22, ${(0.28 * tearStrength).toFixed(3)})`);
+                    dripGrad.addColorStop(1, 'rgba(136, 58, 22, 0)');
+
+                    fx.globalCompositeOperation = 'multiply';
+                    fx.fillStyle = dripGrad;
+                    fx.beginPath();
+                    fx.moveTo(b.x - dripW * 0.45, b.y);
+                    fx.lineTo(b.x + dripW * 0.45, b.y);
+                    fx.lineTo(b.x + dripW * 0.12, b.y + dripLen);
+                    fx.lineTo(b.x - dripW * 0.12, b.y + dripLen);
+                    fx.closePath();
+                    fx.fill();
+
+                    // Rusty halo around washer
+                    const halo = fx.createRadialGradient(b.x, b.y, boltRadius * 0.5, b.x, b.y, boltRadius * 3.2);
+                    halo.addColorStop(0, `rgba(102, 38, 15, ${(0.65 * Math.max(0.35, tearStrength)).toFixed(3)})`);
+                    halo.addColorStop(1, 'rgba(102, 38, 15, 0)');
+                    fx.fillStyle = halo;
+                    fx.beginPath();
+                    fx.arc(b.x, b.y, boltRadius * 3.2, 0, Math.PI * 2);
+                    fx.fill();
+
+                    // Metallic weathered screw head
+                    fx.globalCompositeOperation = 'source-over';
+                    const headGrad = fx.createRadialGradient(
+                        b.x - boltRadius * 0.3, b.y - boltRadius * 0.3, boltRadius * 0.1,
+                        b.x, b.y, boltRadius
+                    );
+                    headGrad.addColorStop(0, '#8f7d6e');
+                    headGrad.addColorStop(0.65, '#4c382c');
+                    headGrad.addColorStop(1, '#261a14');
+                    fx.fillStyle = headGrad;
+                    fx.beginPath();
+                    fx.arc(b.x, b.y, boltRadius, 0, Math.PI * 2);
+                    fx.fill();
+
+                    // Screw slot line
+                    fx.strokeStyle = 'rgba(20, 14, 10, 0.75)';
+                    fx.lineWidth = Math.max(1, 1.3 * scaleFactor);
+                    fx.beginPath();
+                    fx.moveTo(b.x - boltRadius * 0.6, b.y - boltRadius * 0.3);
+                    fx.lineTo(b.x + boltRadius * 0.6, b.y + boltRadius * 0.3);
+                    fx.stroke();
+                }
+                fx.restore();
+            }
+
+            // Step G: Scratches, Peeling Specs & Flex Banner Creases
+            const scratchAmt = p.scratches / 100;
+            if (scratchAmt > 0.01) {
+                fx.save();
+
+                // Subtle pale vinyl stress creases across the banner
+                for (const c of noiseCache.creasesData) {
+                    fx.strokeStyle = `rgba(235, 232, 222, ${(c.alpha * scratchAmt).toFixed(3)})`;
+                    fx.lineWidth = Math.max(1, 1.4 * scaleFactor);
+                    fx.beginPath();
+                    if (c.isHorizontal) {
+                        fx.moveTo(0, c.pos * h);
+                        fx.lineTo(w, (c.pos + c.tilt) * h);
+                    } else {
+                        fx.moveTo(c.pos * w, 0);
+                        fx.lineTo((c.pos + c.tilt) * w, h);
+                    }
+                    fx.stroke();
+                }
+
+                // Random physical scratches & scuffs
+                for (const sc of noiseCache.scratchesData) {
+                    const x1 = sc.x * w;
+                    const y1 = sc.y * h;
+                    const lengthPx = sc.len * minDim;
+                    const x2 = x1 + Math.cos(sc.angle) * lengthPx;
+                    const y2 = y1 + Math.sin(sc.angle) * lengthPx;
+
+                    fx.strokeStyle = sc.bright
+                        ? `rgba(228, 222, 206, ${(sc.alpha * scratchAmt).toFixed(3)})`
+                        : `rgba(38, 32, 26, ${(sc.alpha * scratchAmt * 0.85).toFixed(3)})`;
+                    fx.lineWidth = Math.max(0.7, sc.width * scaleFactor);
+                    fx.lineCap = 'round';
+                    fx.beginPath();
+                    fx.moveTo(x1, y1);
+                    fx.lineTo(x2, y2);
+                    fx.stroke();
+                }
+                fx.restore();
+            }
+
+            // Step H: Frame Edge Shadow & Grime Vignette
+            const shadowAmt = p.edgeShadow / 100;
+            if (shadowAmt > 0.01) {
+                fx.save();
+                fx.globalCompositeOperation = 'multiply';
+
+                // Crisp inner frame lip shadow
+                const borderThickness = Math.max(10, minDim * 0.045);
+                // Top shadow
+                let g = fx.createLinearGradient(0, 0, 0, borderThickness * 1.4);
+                g.addColorStop(0, `rgba(24, 20, 16, ${(shadowAmt * 0.65).toFixed(3)})`);
+                g.addColorStop(1, 'rgba(24, 20, 16, 0)');
+                fx.fillStyle = g;
+                fx.fillRect(0, 0, w, borderThickness * 1.4);
+
+                // Bottom shadow
+                g = fx.createLinearGradient(0, h, 0, h - borderThickness);
+                g.addColorStop(0, `rgba(24, 20, 16, ${(shadowAmt * 0.55).toFixed(3)})`);
+                g.addColorStop(1, 'rgba(24, 20, 16, 0)');
+                fx.fillStyle = g;
+                fx.fillRect(0, h - borderThickness, w, borderThickness);
+
+                // Left & Right edge shadows
+                g = fx.createLinearGradient(0, 0, borderThickness, 0);
+                g.addColorStop(0, `rgba(24, 20, 16, ${(shadowAmt * 0.48).toFixed(3)})`);
+                g.addColorStop(1, 'rgba(24, 20, 16, 0)');
+                fx.fillStyle = g;
+                fx.fillRect(0, 0, borderThickness, h);
+
+                g = fx.createLinearGradient(w, 0, w - borderThickness, 0);
+                g.addColorStop(0, `rgba(24, 20, 16, ${(shadowAmt * 0.48).toFixed(3)})`);
+                g.addColorStop(1, 'rgba(24, 20, 16, 0)');
+                fx.fillStyle = g;
+                fx.fillRect(w - borderThickness, 0, borderThickness, h);
+
+                // Soft overall corner grime vignette
+                const vig = fx.createRadialGradient(w * 0.5, h * 0.5, minDim * 0.25, w * 0.5, h * 0.5, Math.hypot(w, h) * 0.58);
+                vig.addColorStop(0, 'rgba(40, 35, 28, 0)');
+                vig.addColorStop(1, `rgba(42, 34, 24, ${(shadowAmt * 0.42).toFixed(3)})`);
+                fx.fillStyle = vig;
+                fx.fillRect(0, 0, w, h);
+
+                fx.restore();
+            }
+
+            // Step I: Weathered Surface Print Grain (tiled overlay)
+            const grainAmt = p.surfaceGrain / 100;
+            if (grainAmt > 0.01) {
+                fx.save();
+                fx.globalCompositeOperation = 'overlay';
+                fx.globalAlpha = grainAmt * 0.24;
+                const pattern = fx.createPattern(noiseCache.grainMap, 'repeat');
+                if (pattern) {
+                    fx.fillStyle = pattern;
+                    fx.fillRect(0, 0, w, h);
+                }
+                fx.restore();
+            }
+
+            // Step J: Mask everything to the original image's alpha channel
+            ctx.clearRect(0, 0, w, h);
+            ctx.drawImage(fxCanvas, 0, 0, w, h);
+            ctx.save();
+            ctx.globalCompositeOperation = 'destination-in';
+            ctx.drawImage(sourceImg, 0, 0, w, h);
+            ctx.restore();
+        }
+
+        // -----------------------------
+        // 4. Real-Time Preview Pipeline (Scaled for Smooth 60fps Interaction)
+        // -----------------------------
+
+        const previewOriginalCanvas = document.createElement('canvas');
+        const previewWeatheredCanvas = document.createElement('canvas');
+        let renderPending = false;
+
+        /**
+         * Throttles preview re-renders to animation frames for smooth slider dragging.
+         */
+        function scheduleRender() {
+            if (renderPending) return;
+            renderPending = true;
+            requestAnimationFrame(() => {
+                renderPending = false;
+                updatePreview();
+            });
+        }
+
+        /**
+         * Re-renders the weathered preview at a capped interactive resolution (up to 1200px)
+         * while full-resolution exports always render directly from `sourceCanvas`.
+         */
+        function updatePreview() {
+            if (!state.sourceCanvas || !previewCanvas || !previewCtx) return;
+
+            const srcW = state.sourceCanvas.width;
+            const srcH = state.sourceCanvas.height;
+            const maxPreviewDim = 1200;
+            const scale = Math.min(1, maxPreviewDim / Math.max(srcW, srcH));
+            const pw = Math.max(1, Math.round(srcW * scale));
+            const ph = Math.max(1, Math.round(srcH * scale));
+
+            // Keep scaled original for instant Original Peek & Split Compare
+            previewOriginalCanvas.width = pw;
+            previewOriginalCanvas.height = ph;
+            const oCtx = previewOriginalCanvas.getContext('2d');
+            oCtx.clearRect(0, 0, pw, ph);
+            oCtx.drawImage(state.sourceCanvas, 0, 0, pw, ph);
+
+            // Render weathered result at preview size
+            renderWeatheredSignboard(previewOriginalCanvas, previewWeatheredCanvas, pw, ph, state);
+
+            previewCanvas.width = pw;
+            previewCanvas.height = ph;
+            drawDisplayCanvas();
+        }
+
+        /**
+         * Composites the final visible preview canvas (normal, hold-to-peek, or split compare).
+         */
+        function drawDisplayCanvas() {
+            if (!previewCanvas || !previewCtx || !previewWeatheredCanvas.width) return;
+
+            const w = previewCanvas.width;
+            const h = previewCanvas.height;
+            previewCtx.clearRect(0, 0, w, h);
+
+            if (state.isPeekingOriginal) {
+                previewCtx.drawImage(previewOriginalCanvas, 0, 0, w, h);
+                return;
+            }
+
+            if (state.splitCompare) {
+                // Draw weathered on full canvas, then clip left side to show original
+                previewCtx.drawImage(previewWeatheredCanvas, 0, 0, w, h);
+                const splitX = Math.round(w * state.splitRatio);
+                previewCtx.save();
+                previewCtx.beginPath();
+                previewCtx.rect(0, 0, splitX, h);
+                previewCtx.clip();
+                previewCtx.drawImage(previewOriginalCanvas, 0, 0, w, h);
+                previewCtx.restore();
+            } else {
+                previewCtx.drawImage(previewWeatheredCanvas, 0, 0, w, h);
+            }
+        }
+
+        // -----------------------------
+        // 5. Authentic Built-in Sample Bangladeshi Signboards & Batch Queue Management
+        // -----------------------------
+
+        let nextBatchUid = 1;
+
+        /**
+         * Creates a small thumbnail Data URL for fast filmstrip rendering.
+         */
+        function createThumbnailUrl(canvas) {
+            const maxThumbW = 180;
+            const maxThumbH = 100;
+            const scale = Math.min(1, maxThumbW / canvas.width, maxThumbH / canvas.height);
+            const tw = Math.max(1, Math.round(canvas.width * scale));
+            const th = Math.max(1, Math.round(canvas.height * scale));
+            const tc = document.createElement('canvas');
+            tc.width = tw;
+            tc.height = th;
+            const tctx = tc.getContext('2d');
+            tctx.drawImage(canvas, 0, 0, tw, th);
+            return tc.toDataURL('image/png');
+        }
+
+        /**
+         * Creates a signboard canvas for one of the 3 built-in Bangladeshi shop styles.
+         */
+        function buildSampleCanvas(type = 'store') {
+            const c = document.createElement('canvas');
+            const w = 1400;
+            const h = 600;
+            c.width = w;
+            c.height = h;
+            const ctx = c.getContext('2d');
+            let fileName = 'mayer-doa-store-signboard';
+
+            if (type === 'store') {
+                // Classic Red & Yellow Bangladeshi General Store Flex Banner
+                ctx.fillStyle = '#c81d25';
+                ctx.fillRect(0, 0, w, h);
+
+                // Inner yellow decorative double border
+                ctx.strokeStyle = '#ffd100';
+                ctx.lineWidth = 14;
+                ctx.strokeRect(26, 26, w - 52, h - 52);
+                ctx.lineWidth = 4;
+                ctx.strokeRect(44, 44, w - 88, h - 88);
+
+                // Top header ribbon
+                ctx.fillStyle = '#14532d';
+                ctx.fillRect(46, 46, w - 92, 72);
+                ctx.fillStyle = '#fef08a';
+                ctx.font = '700 32px "Hind Siliguri", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('বিসমিল্লাহির রাহমানির রাহিম', w / 2, 84);
+
+                // Main Bengali Store Title with bold drop shadow
+                ctx.font = '700 116px "Hind Siliguri", sans-serif';
+                ctx.fillStyle = '#450a0a';
+                ctx.fillText('মায়ের দোয়া স্টোর', w / 2 + 6, 250 + 6);
+                ctx.fillStyle = '#fde047';
+                ctx.fillText('মায়ের দোয়া স্টোর', w / 2, 250);
+
+                // English Sub-title
+                ctx.font = '700 44px "Inter", sans-serif';
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText('MAYER DOA GENERAL & VARIETY STORE', w / 2, 355);
+
+                // Product description strip
+                ctx.fillStyle = '#ffd100';
+                ctx.fillRect(110, 412, w - 220, 56);
+                ctx.fillStyle = '#7f1d1d';
+                ctx.font = '700 30px "Hind Siliguri", sans-serif';
+                ctx.fillText('এখানে সুলভ মূল্যে মুদি মাল, কসমেটিকস ও স্টেশনারী সামগ্রী পাওয়া যায়', w / 2, 442);
+
+                // Footer address & phone
+                ctx.fillStyle = '#fef9c3';
+                ctx.font = '600 28px "Inter", sans-serif';
+                ctx.fillText('42/A New Market Road, Dhaka-1205   •   Mob: 01711-000000', w / 2, 518);
+
+                fileName = 'mayer-doa-store-signboard';
+            } else if (type === 'pharmacy') {
+                // Classic Blue & White Bangladeshi Pharmacy Signboard
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(0, 0, w, h);
+
+                // Bold medical blue top & bottom bands
+                ctx.fillStyle = '#0369a1';
+                ctx.fillRect(0, 0, w, 120);
+                ctx.fillStyle = '#0c4a6e';
+                ctx.fillRect(0, h - 88, w, 88);
+
+                // Medical Red Cross Badge on left
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.roundRect(74, 168, 170, 170, 22);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(142, 198, 34, 110);
+                ctx.fillRect(104, 236, 110, 34);
+
+                // Top band tagline
+                ctx.fillStyle = '#e0f2fe';
+                ctx.font = '700 36px "Hind Siliguri", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('মানসম্মত দেশী ও বিদেশী ঔষধের নির্ভরযোগ্য প্রতিষ্ঠান', w / 2, 62);
+
+                // Main Pharmacy Name
+                ctx.textAlign = 'left';
+                ctx.fillStyle = '#0c4a6e';
+                ctx.font = '700 102px "Hind Siliguri", sans-serif';
+                ctx.fillText('নিউ ঢাকা ফার্মেসী', 284, 235);
+
+                ctx.fillStyle = '#dc2626';
+                ctx.font = '700 46px "Inter", sans-serif';
+                ctx.fillText('NEW DHAKA PHARMACY & MEDICAL HALL', 288, 326);
+
+                // Divider & Hours
+                ctx.fillStyle = '#0284c7';
+                ctx.fillRect(74, 385, w - 148, 6);
+                ctx.fillStyle = '#1e293b';
+                ctx.font = '600 32px "Hind Siliguri", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText('ডায়াবেটিস ও প্রেসার মাপা হয়  •  সকাল ৮টা থেকে রাত ১১টা পর্যন্ত খোলা', w / 2, 448);
+
+                // Bottom blue bar info
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '600 28px "Inter", sans-serif';
+                ctx.fillText('Mirpur-10 Circle, Dhaka   |   Emergency: 01819-000000', w / 2, h - 44);
+
+                fileName = 'new-dhaka-pharmacy-signboard';
+            } else {
+                // Classic Hand-Painted Green & Gold Tin Hardware Signboard
+                ctx.fillStyle = '#14532d';
+                ctx.fillRect(0, 0, w, h);
+
+                // Painted double border
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 12;
+                ctx.strokeRect(24, 24, w - 48, h - 48);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(42, 42, w - 84, h - 84);
+
+                // Corner accent triangles
+                ctx.fillStyle = '#fbbf24';
+                [[44, 44, 1, 1], [w - 44, 44, -1, 1], [44, h - 44, 1, -1], [w - 44, h - 44, -1, -1]].forEach(([x, y, dx, dy]) => {
+                    ctx.beginPath();
+                    ctx.moveTo(x, y);
+                    ctx.lineTo(x + 48 * dx, y);
+                    ctx.lineTo(x, y + 48 * dy);
+                    ctx.closePath();
+                    ctx.fill();
+                });
+
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+
+                ctx.fillStyle = '#fef3c7';
+                ctx.font = '600 30px "Hind Siliguri", sans-serif';
+                ctx.fillText('প্রোঃ মোঃ আব্দুল করিম মিয়া', w / 2, 102);
+
+                // Main Bengali Title
+                ctx.font = '700 108px "Hind Siliguri", sans-serif';
+                ctx.fillStyle = '#052e16';
+                ctx.fillText('করিম হার্ডওয়্যার এন্ড পেইন্টস', w / 2 + 6, 224 + 6);
+                ctx.fillStyle = '#fbbf24';
+                ctx.fillText('করিম হার্ডওয়্যার এন্ড পেইন্টস', w / 2, 224);
+
+                // English Name
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '700 44px "Inter", sans-serif';
+                ctx.fillText('KARIM HARDWARE & PAINTS', w / 2, 336);
+
+                // Red banner strip
+                ctx.fillStyle = '#b91c1c';
+                ctx.fillRect(140, 392, w - 280, 62);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '700 30px "Hind Siliguri", sans-serif';
+                ctx.fillText('রং, বার্নিশ, পাইপ, ফিটিংস ও সকল প্রকার হার্ডওয়্যার সামগ্রী', w / 2, 425);
+
+                // Address
+                ctx.fillStyle = '#d1fae5';
+                ctx.font = '600 28px "Inter", sans-serif';
+                ctx.fillText('Nawabpur Road, Old Dhaka   •   Est. 1994', w / 2, 514);
+
+                fileName = 'karim-hardware-tin-signboard';
+            }
+
+            return { canvas: c, fileName };
+        }
+
+        /**
+         * Adds a canvas into the batch queue with cloned weathering settings & unique wear seed.
+         */
+        function addBatchItem(canvas, fileName, options = {}) {
+            const { select = true, isDefaultPlaceholder = false, seed = null } = options;
+            const item = {
+                id: `board-${nextBatchUid++}`,
+                name: fileName || 'signboard',
+                sourceCanvas: canvas,
+                thumbUrl: createThumbnailUrl(canvas),
+                width: canvas.width,
+                height: canvas.height,
+                isDefaultPlaceholder,
+                seed: seed !== null ? seed : Math.floor(Math.random() * 999999) + 1,
+                tintMode: state.tintMode,
+                showBolts: state.showBolts,
+                params: { ...state.params }
+            };
+            state.batchItems.push(item);
+            if (select) {
+                selectBatchItem(item.id);
+            } else {
+                renderBatchFilmstrip();
+            }
+            return item;
+        }
+
+        /**
+         * Selects an item from `state.batchItems` as the active signboard on the main stage.
+         */
+        function selectBatchItem(id) {
+            const item = state.batchItems.find((b) => b.id === id);
+            if (!item) return;
+
+            state.activeItemId = item.id;
+            state.sourceCanvas = item.sourceCanvas;
+            state.sourceFileName = item.name;
+            state.seed = item.seed;
+            state.tintMode = item.tintMode;
+            state.showBolts = item.showBolts;
+            state.params = { ...item.params };
+
+            resolutionBadge.textContent = `${item.width} × ${item.height} px`;
+            activeNameInput.value = item.name;
+
+            syncControlsFromState();
+            renderBatchFilmstrip();
+            updatePreview();
+        }
+
+        /**
+         * Writes current live UI settings back into the active batch item
+         * (and to ALL batch items if `state.batchEditAll` is enabled).
+         */
+        function commitSettingsToBatch(includeSeed = false) {
+            const targets = state.batchEditAll
+                ? state.batchItems
+                : state.batchItems.filter((b) => b.id === state.activeItemId);
+
+            for (const item of targets) {
+                item.tintMode = state.tintMode;
+                item.showBolts = state.showBolts;
+                item.params = { ...state.params };
+                if (includeSeed && !state.batchEditAll) {
+                    item.seed = state.seed;
+                } else if (includeSeed && state.batchEditAll) {
+                    // When randomizing in Batch Edit All mode, keep each item distinct while matching active seed on active item
+                    item.seed = item.id === state.activeItemId
+                        ? state.seed
+                        : Math.floor(Math.random() * 999999) + 1;
+                }
+            }
+        }
+
+        /**
+         * Copies the active signboard's weathering sliders, tint, and bolts to all items in the batch
+         * (preserving each item's own unique wear pattern seed).
+         */
+        function applyActiveSettingsToAll() {
+            if (state.batchItems.length <= 1) {
+                showToast('Add more signboards to apply settings across a batch.');
+                return;
+            }
+            for (const item of state.batchItems) {
+                item.tintMode = state.tintMode;
+                item.showBolts = state.showBolts;
+                item.params = { ...state.params };
+            }
+            showToast(`Copied weathering look to all ${state.batchItems.length} signboards`);
+        }
+
+        /**
+         * Gives every signboard in the batch a fresh, distinct dirt/rain/rust pattern seed.
+         */
+        function randomizeAllBatchSeeds() {
+            for (const item of state.batchItems) {
+                item.seed = Math.floor(Math.random() * 999999) + 1;
+                if (item.id === state.activeItemId) {
+                    state.seed = item.seed;
+                }
+            }
+            scheduleRender();
+            showToast(`Randomized wear patterns for all ${state.batchItems.length} signboard(s)`);
+        }
+
+        /**
+         * Removes an item from the batch queue cleanly (always keeps at least 1 item).
+         */
+        function removeBatchItem(id) {
+            if (state.batchItems.length <= 1) {
+                showToast('At least one signboard must remain in the workspace.');
+                return;
+            }
+            const idx = state.batchItems.findIndex((b) => b.id === id);
+            if (idx === -1) return;
+
+            state.batchItems.splice(idx, 1);
+            if (state.activeItemId === id) {
+                const nextIdx = Math.min(idx, state.batchItems.length - 1);
+                selectBatchItem(state.batchItems[nextIdx].id);
+            } else {
+                renderBatchFilmstrip();
+            }
+        }
+
+        /**
+         * Removes all items except the currently active one.
+         */
+        function clearOtherBatchItems() {
+            if (state.batchItems.length <= 1) {
+                showToast('Only 1 signboard is currently in the queue.');
+                return;
+            }
+            const active = state.batchItems.find((b) => b.id === state.activeItemId) || state.batchItems[0];
+            state.batchItems = [active];
+            selectBatchItem(active.id);
+            showToast('Cleared other signboards from the batch queue');
+        }
+
+        /**
+         * Steps backward or forward through the batch queue.
+         */
+        function stepBatchSelection(delta) {
+            if (state.batchItems.length <= 1) return;
+            const currentIdx = state.batchItems.findIndex((b) => b.id === state.activeItemId);
+            const nextIdx = (currentIdx + delta + state.batchItems.length) % state.batchItems.length;
+            selectBatchItem(state.batchItems[nextIdx].id);
+        }
+
+        /**
+         * Updates the batch filmstrip thumbnails, item counters, and navigation buttons.
+         */
+        function renderBatchFilmstrip() {
+            const count = state.batchItems.length;
+            const activeIdx = Math.max(0, state.batchItems.findIndex((b) => b.id === state.activeItemId));
+
+            queueCountPill.textContent = `${count} ${count === 1 ? 'item' : 'items'}`;
+            batchExportCount.textContent = String(count);
+            batchIndexBadge.textContent = `${activeIdx + 1} / ${count}`;
+            prevItemBtn.disabled = count <= 1;
+            nextItemBtn.disabled = count <= 1;
+
+            batchFilmstrip.innerHTML = '';
+
+            state.batchItems.forEach((item, index) => {
+                const isActive = item.id === state.activeItemId;
+                const card = document.createElement('div');
+                card.className = `group relative shrink-0 w-36 sm:w-40 rounded-xl border p-1.5 transition cursor-pointer select-none ${
+                    isActive
+                        ? 'border-amber-500 bg-amber-500/10 shadow-md shadow-amber-950/40'
+                        : 'border-zinc-800 bg-zinc-950/70 hover:border-zinc-600 hover:bg-zinc-900'
+                }`;
+
+                card.innerHTML = `
+                    <div class="relative h-16 w-full rounded-lg overflow-hidden checkerboard-bg flex items-center justify-center mb-1.5">
+                        <img src="${item.thumbUrl}" alt="" class="max-w-full max-h-full object-contain pointer-events-none">
+                        <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-zinc-950/80 text-[10px] font-mono text-zinc-300">
+                            #${index + 1}
+                        </span>
+                        ${count > 1 ? `
+                        <button type="button" data-remove-id="${item.id}" title="Remove from batch"
+                            class="remove-item-btn absolute top-1 right-1 w-5 h-5 rounded-md bg-zinc-950/85 hover:bg-rose-600 text-zinc-300 hover:text-white flex items-center justify-center opacity-85 sm:opacity-0 sm:group-hover:opacity-100 transition cursor-pointer">
+                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>` : ''}
+                    </div>
+                    <div class="px-0.5">
+                        <div class="text-[11px] font-medium truncate ${isActive ? 'text-amber-200' : 'text-zinc-200'}" title="${item.name}">
+                            ${item.name}
+                        </div>
+                        <div class="text-[10px] font-mono text-zinc-500">
+                            ${item.width}×${item.height}
+                        </div>
+                    </div>
+                `;
+
+                card.addEventListener('click', (e) => {
+                    const removeBtn = e.target.closest('.remove-item-btn');
+                    if (removeBtn) {
+                        e.stopPropagation();
+                        removeBatchItem(removeBtn.dataset.removeId);
+                        return;
+                    }
+                    selectBatchItem(item.id);
+                });
+
+                batchFilmstrip.appendChild(card);
+            });
+        }
+
+        /**
+         * Adds a built-in sample Bangladeshi signboard to the batch and selects it.
+         */
+        function loadSampleSignboard(type = 'store', isInitial = false) {
+            const { canvas, fileName } = buildSampleCanvas(type);
+            addBatchItem(canvas, fileName, {
+                select: true,
+                isDefaultPlaceholder: isInitial,
+                seed: isInitial ? 4217 : null
+            });
+            if (!isInitial) {
+                showToast(`Added "${fileName}" to batch queue`);
+            }
+        }
+
+        /**
+         * Loads all 3 built-in Bangladeshi sample signboards at once for quick batch testing.
+         */
+        function loadAllSamplesAsBatch() {
+            const types = ['store', 'pharmacy', 'hardware'];
+            // Replace initial untouched default placeholder so we get a crisp 3-board batch
+            if (state.batchItems.length === 1 && state.batchItems[0].isDefaultPlaceholder) {
+                state.batchItems = [];
+            }
+            let firstNewId = null;
+            types.forEach((type, idx) => {
+                const { canvas, fileName } = buildSampleCanvas(type);
+                const item = addBatchItem(canvas, fileName, {
+                    select: false,
+                    isDefaultPlaceholder: false
+                });
+                if (idx === 0) firstNewId = item.id;
+            });
+            if (firstNewId) selectBatchItem(firstNewId);
+            showToast('Loaded all 3 sample signboards into the batch queue');
+        }
+
+        // -----------------------------
+        // 6. Batch Image File Import & Drag-and-Drop
+        // -----------------------------
+
+        /**
+         * Decodes a single image File into an offscreen Canvas.
+         */
+        function decodeImageFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        try {
+                            const c = document.createElement('canvas');
+                            c.width = img.naturalWidth || img.width;
+                            c.height = img.naturalHeight || img.height;
+                            const ctx = c.getContext('2d');
+                            ctx.drawImage(img, 0, 0, c.width, c.height);
+                            const cleanName = file.name.replace(/\.[^/.]+$/, '') || 'signboard';
+                            resolve({ canvas: c, fileName: cleanName });
+                        } catch (err) {
+                            reject(err);
+                        }
+                    };
+                    img.onerror = () => reject(new Error(`Failed to decode ${file.name}`));
+                    img.src = e.target.result;
+                };
+                reader.onerror = () => reject(new Error(`Failed to read ${file.name}`));
+                reader.readAsDataURL(file);
+            });
+        }
+
+        /**
+         * Imports one or multiple image files into the batch queue.
+         */
+        async function handleImageFiles(fileList) {
+            const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+            if (files.length === 0) {
+                showToast('Please select valid image file(s) (PNG, JPG, WebP, SVG).', 'error');
+                return;
+            }
+
+            // If only the initial untouched default sample is loaded, replace it with the user's upload(s)
+            const shouldReplacePlaceholder =
+                state.batchItems.length === 1 && state.batchItems[0].isDefaultPlaceholder;
+
+            let loadedCount = 0;
+            let firstLoadedId = null;
+
+            for (const file of files) {
+                try {
+                    const { canvas, fileName } = await decodeImageFile(file);
+                    if (shouldReplacePlaceholder && loadedCount === 0) {
+                        state.batchItems = [];
+                    }
+                    const item = addBatchItem(canvas, fileName, {
+                        select: false,
+                        isDefaultPlaceholder: false
+                    });
+                    if (!firstLoadedId) firstLoadedId = item.id;
+                    loadedCount++;
+                } catch (err) {
+                    console.error(err);
+                }
+            }
+
+            if (loadedCount > 0 && firstLoadedId) {
+                selectBatchItem(firstLoadedId);
+                showToast(
+                    loadedCount === 1
+                        ? `Imported "${files[0].name}"`
+                        : `Batch imported ${loadedCount} signboard textures`
+                );
+            } else {
+                showToast('Could not decode the selected image file(s).', 'error');
+            }
+        }
+
+        // -----------------------------
+        // 7. Full-Resolution Single & Batch ZIP PNG Export
+        // -----------------------------
+
+        /**
+         * Renders a single batch item at 100% native resolution and resolves with a PNG Blob.
+         */
+        function renderItemToPNGBlob(item) {
+            return new Promise((resolve, reject) => {
+                try {
+                    const outCanvas = document.createElement('canvas');
+                    renderWeatheredSignboard(
+                        item.sourceCanvas,
+                        outCanvas,
+                        item.width,
+                        item.height,
+                        item
+                    );
+                    outCanvas.toBlob((blob) => {
+                        if (!blob) {
+                            reject(new Error(`Failed to encode PNG for ${item.name}`));
+                            return;
+                        }
+                        resolve(blob);
+                    }, 'image/png');
+                } catch (err) {
+                    reject(err);
+                }
+            });
+        }
+
+        /**
+         * Triggers a browser download for a Blob with a given filename.
+         */
+        function downloadBlob(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 1500);
+        }
+
+        /**
+         * Exports the currently active signboard as a full-resolution PNG.
+         */
+        function exportFullResPNG() {
+            const activeItem = state.batchItems.find((b) => b.id === state.activeItemId);
+            if (!activeItem) {
+                showToast('No signboard texture loaded yet.', 'error');
+                return;
+            }
+
+            const originalLabel = exportBtn.innerHTML;
+            exportBtn.disabled = true;
+            exportBtn.innerHTML = `
+                <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                </svg>
+                <span>Rendering...</span>
+            `;
+
+            setTimeout(async () => {
+                try {
+                    const blob = await renderItemToPNGBlob(activeItem);
+                    const safeName = (activeItem.name || 'signboard').trim().replace(/[\\/:*?"<>|]+/g, '_');
+                    downloadBlob(blob, `${safeName}-weathered.png`);
+                    showToast(`Exported PNG (${activeItem.width}×${activeItem.height} px)`, 'success');
+                } catch (err) {
+                    console.error(err);
+                    showToast('An error occurred while exporting PNG.', 'error');
+                } finally {
+                    exportBtn.disabled = false;
+                    exportBtn.innerHTML = originalLabel;
+                }
+            }, 30);
+        }
+
+        /**
+         * Exports ALL queued signboards at 100% native resolution into a single ZIP archive
+         * (or falls back to individual PNG downloads if only 1 item or JSZip is unavailable).
+         */
+        async function exportBatchZIP() {
+            const items = state.batchItems;
+            if (!items || items.length === 0) {
+                showToast('No signboards in batch queue.', 'error');
+                return;
+            }
+
+            // If only 1 board is in the queue, export a direct PNG immediately
+            if (items.length === 1) {
+                exportFullResPNG();
+                return;
+            }
+
+            const hasJSZip = typeof window.JSZip !== 'undefined';
+            state.exportCancelled = false;
+
+            // Show progress modal
+            batchProgressModal.classList.remove('hidden');
+            batchProgressBar.style.width = '0%';
+            batchProgressCount.textContent = `0 / ${items.length}`;
+            batchProgressLabel.textContent = 'Starting batch render...';
+            exportBatchBtn.disabled = true;
+
+            try {
+                const zip = hasJSZip ? new window.JSZip() : null;
+                const usedNames = new Map();
+                let completed = 0;
+
+                for (let i = 0; i < items.length; i++) {
+                    if (state.exportCancelled) {
+                        showToast('Batch export cancelled.', 'error');
+                        return;
+                    }
+
+                    const item = items[i];
+                    const baseName = (item.name || `signboard-${i + 1}`).trim().replace(/[\\/:*?"<>|]+/g, '_');
+                    const dupCount = usedNames.get(baseName) || 0;
+                    usedNames.set(baseName, dupCount + 1);
+                    const uniqueFileName = dupCount === 0
+                        ? `${baseName}-weathered.png`
+                        : `${baseName}-${dupCount + 1}-weathered.png`;
+
+                    batchProgressCount.textContent = `${i + 1} / ${items.length}`;
+                    batchProgressLabel.textContent = `Rendering ${uniqueFileName} (${item.width}×${item.height})...`;
+                    batchProgressBar.style.width = `${Math.round(((i) / items.length) * 90)}%`;
+
+                    // Yield to browser paint loop so the progress modal updates smoothly
+                    await new Promise((r) => setTimeout(r, 25));
+
+                    const blob = await renderItemToPNGBlob(item);
+
+                    if (zip) {
+                        zip.file(uniqueFileName, blob);
+                    } else {
+                        downloadBlob(blob, uniqueFileName);
+                        await new Promise((r) => setTimeout(r, 200));
+                    }
+                    completed++;
+                }
+
+                if (state.exportCancelled) {
+                    showToast('Batch export cancelled.', 'error');
+                    return;
+                }
+
+                if (zip) {
+                    batchProgressLabel.textContent = 'Packaging ZIP archive...';
+                    batchProgressBar.style.width = '95%';
+                    const zipBlob = await zip.generateAsync({ type: 'blob' });
+                    batchProgressBar.style.width = '100%';
+                    downloadBlob(zipBlob, `weathered-signboards-batch-${completed}.zip`);
+                    showToast(`Exported ${completed} weathered PNGs in ZIP archive`, 'success');
+                } else {
+                    batchProgressBar.style.width = '100%';
+                    showToast(`Exported ${completed} weathered PNG files`, 'success');
+                }
+            } catch (err) {
+                console.error(err);
+                showToast('Batch export encountered an error.', 'error');
+            } finally {
+                // Restore preview noise cache to active item's seed
+                const active = state.batchItems.find((b) => b.id === state.activeItemId);
+                if (active) ensureNoiseCache(active.seed);
+                batchProgressModal.classList.add('hidden');
+                exportBatchBtn.disabled = false;
+            }
+        }
+
+        // -----------------------------
+        // 8. UI Controls, Presets & Toast Helpers
+        // -----------------------------
+
+        let toastTimer = null;
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMessage = document.getElementById('toastMessage');
+            const toastIcon = document.getElementById('toastIcon');
+
+            toastMessage.textContent = message;
+            toastIcon.className = type === 'error'
+                ? 'w-2 h-2 rounded-full bg-rose-500'
+                : 'w-2 h-2 rounded-full bg-emerald-400';
+
+            toast.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+            toast.classList.add('opacity-100', 'translate-y-0');
+
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2800);
+        }
+
+        function syncControlsFromState() {
+            // Sync sliders & numeric readouts
+            Object.keys(state.params).forEach((key) => {
+                const input = document.getElementById(key);
+                const label = document.getElementById(`val-${key}`);
+                if (input) input.value = state.params[key];
+                if (label) label.textContent = `${state.params[key]}%`;
+            });
+
+            // Sync bolts checkbox
+            showBoltsCheckbox.checked = state.showBolts;
+
+            // Sync tint buttons
+            document.querySelectorAll('.tint-btn').forEach((btn) => {
+                const active = btn.dataset.tint === state.tintMode;
+                btn.className = active
+                    ? 'tint-btn px-2 py-1.5 rounded-lg text-[11px] font-medium border border-amber-500/60 bg-amber-500/15 text-amber-200 transition cursor-pointer'
+                    : 'tint-btn px-2 py-1.5 rounded-lg text-[11px] font-medium border border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200 transition cursor-pointer';
+            });
+        }
+
+        function applyPreset(presetKey, clickedBtn = null) {
+            const preset = PRESETS[presetKey];
+            if (!preset) return;
+
+            state.tintMode = preset.tintMode;
+            state.showBolts = preset.showBolts;
+            state.params = { ...preset.params };
+
+            // Highlight active preset card
+            document.querySelectorAll('.preset-btn').forEach((btn) => {
+                const isSelected = clickedBtn && btn === clickedBtn;
+                btn.classList.toggle('border-amber-500/50', isSelected);
+                btn.classList.toggle('bg-amber-500/10', isSelected);
+                btn.classList.toggle('border-zinc-800', !isSelected);
+                btn.classList.toggle('bg-zinc-950/60', !isSelected);
+            });
+
+            commitSettingsToBatch(false);
+            syncControlsFromState();
+            scheduleRender();
+        }
+
+        function setEditScope(batchAll) {
+            state.batchEditAll = batchAll;
+            if (batchAll) {
+                scopeAllBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500 text-zinc-950 transition cursor-pointer';
+                scopeSingleBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 transition cursor-pointer';
+                scopeHelperText.textContent = 'Live sync: changes apply to ALL queued boards.';
+                scopeHelperText.classList.add('text-amber-300');
+            } else {
+                scopeSingleBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-500 text-zinc-950 transition cursor-pointer';
+                scopeAllBtn.className = 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-400 hover:text-zinc-200 transition cursor-pointer';
+                scopeHelperText.textContent = 'Sliders affect only the selected board.';
+                scopeHelperText.classList.remove('text-amber-300');
+            }
+        }
+
+        // -----------------------------
+        // 9. Event Listeners Binding
+        // -----------------------------
+
+        // Upload & Export
+        uploadBtn.addEventListener('click', () => fileInput.click());
+        addMoreBatchBtn.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files.length > 0) {
+                handleImageFiles(e.target.files);
+                fileInput.value = '';
+            }
+        });
+        exportBtn.addEventListener('click', exportFullResPNG);
+        exportBatchBtn.addEventListener('click', exportBatchZIP);
+        cancelBatchExportBtn.addEventListener('click', () => {
+            state.exportCancelled = true;
+        });
+
+        // Batch Queue Navigation, Rename & Bulk Actions
+        prevItemBtn.addEventListener('click', () => stepBatchSelection(-1));
+        nextItemBtn.addEventListener('click', () => stepBatchSelection(1));
+        activeNameInput.addEventListener('input', (e) => {
+            const active = state.batchItems.find((b) => b.id === state.activeItemId);
+            if (!active) return;
+            active.name = e.target.value;
+            state.sourceFileName = e.target.value;
+            renderBatchFilmstrip();
+        });
+        scopeSingleBtn.addEventListener('click', () => setEditScope(false));
+        scopeAllBtn.addEventListener('click', () => setEditScope(true));
+        applyCurrentToAllBtn.addEventListener('click', applyActiveSettingsToAll);
+        randomizeAllSeedsBtn.addEventListener('click', randomizeAllBatchSeeds);
+        clearBatchBtn.addEventListener('click', clearOtherBatchItems);
+        loadAllSamplesBtn.addEventListener('click', loadAllSamplesAsBatch);
+
+        // Keyboard Left/Right navigation through batch items (when not typing in filename input)
+        window.addEventListener('keydown', (e) => {
+            if (document.activeElement === activeNameInput) return;
+            if (e.key === 'ArrowLeft') stepBatchSelection(-1);
+            if (e.key === 'ArrowRight') stepBatchSelection(1);
+        });
+
+        // Drag and Drop (Single or Multiple Files) onto Preview Stage
+        ['dragenter', 'dragover'].forEach((evt) => {
+            dropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dragActiveOverlay.classList.remove('hidden');
+            });
+        });
+        ['dragleave', 'drop'].forEach((evt) => {
+            dropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (evt === 'dragleave' && dropZone.contains(e.relatedTarget)) return;
+                dragActiveOverlay.classList.add('hidden');
+            });
+        });
+        dropZone.addEventListener('drop', (e) => {
+            const files = e.dataTransfer?.files;
+            if (files && files.length > 0) {
+                handleImageFiles(files);
+            }
+        });
+
+        // Slider Controls
+        Object.keys(state.params).forEach((key) => {
+            const slider = document.getElementById(key);
+            const readout = document.getElementById(`val-${key}`);
+            if (!slider) return;
+            slider.addEventListener('input', (e) => {
+                const val = Number(e.target.value);
+                state.params[key] = val;
+                if (readout) readout.textContent = `${val}%`;
+                commitSettingsToBatch(false);
+                scheduleRender();
+            });
+        });
+
+        // Bolts Checkbox
+        showBoltsCheckbox.addEventListener('change', (e) => {
+            state.showBolts = e.target.checked;
+            commitSettingsToBatch(false);
+            scheduleRender();
+        });
+
+        // Tint Mode Buttons
+        document.querySelectorAll('.tint-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                state.tintMode = btn.dataset.tint;
+                commitSettingsToBatch(false);
+                syncControlsFromState();
+                scheduleRender();
+            });
+        });
+
+        // Preset Buttons
+        document.querySelectorAll('.preset-btn').forEach((btn) => {
+            btn.addEventListener('click', () => applyPreset(btn.dataset.preset, btn));
+        });
+        resetAllBtn.addEventListener('click', () => {
+            applyPreset('clean', null);
+            showToast(state.batchEditAll ? 'Reset all batch items to clean original' : 'Reset active board to clean original');
+        });
+
+        // Sample Signboard Buttons
+        document.querySelectorAll('.sample-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                loadSampleSignboard(btn.dataset.sample, false);
+            });
+        });
+
+        // Randomize Pattern Seed
+        randomizeSeedBtn.addEventListener('click', () => {
+            state.seed = Math.floor(Math.random() * 999999) + 1;
+            commitSettingsToBatch(true);
+            scheduleRender();
+            showToast(
+                state.batchEditAll
+                    ? 'Generated unique dirt, streak & rust patterns for all boards'
+                    : 'Generated new dirt, streak & rust pattern'
+            );
+        });
+
+        // Hold to Peek Original (Mouse + Touch)
+        const startPeek = (e) => {
+            e.preventDefault();
+            state.isPeekingOriginal = true;
+            peekOriginalBtn.classList.add('bg-amber-500', 'text-zinc-950');
+            drawDisplayCanvas();
+        };
+        const stopPeek = () => {
+            if (!state.isPeekingOriginal) return;
+            state.isPeekingOriginal = false;
+            peekOriginalBtn.classList.remove('bg-amber-500', 'text-zinc-950');
+            drawDisplayCanvas();
+        };
+        peekOriginalBtn.addEventListener('mousedown', startPeek);
+        peekOriginalBtn.addEventListener('touchstart', startPeek, { passive: false });
+        window.addEventListener('mouseup', stopPeek);
+        window.addEventListener('touchend', stopPeek);
+        window.addEventListener('touchcancel', stopPeek);
+
+        // Split Compare Toggle & Dragging (Mouse + Touch)
+        splitToggleBtn.addEventListener('click', () => {
+            state.splitCompare = !state.splitCompare;
+            splitToggleLabel.textContent = `Split Compare: ${state.splitCompare ? 'ON' : 'OFF'}`;
+            splitOverlay.classList.toggle('hidden', !state.splitCompare);
+            splitToggleBtn.classList.toggle('border-amber-500/60', state.splitCompare);
+            splitToggleBtn.classList.toggle('bg-amber-500/15', state.splitCompare);
+            drawDisplayCanvas();
+        });
+
+        let draggingSplit = false;
+        function updateSplitPosition(clientX) {
+            const rect = splitOverlay.getBoundingClientRect();
+            if (rect.width <= 0) return;
+            const ratio = Math.max(0.02, Math.min(0.98, (clientX - rect.left) / rect.width));
+            state.splitRatio = ratio;
+            splitLine.style.left = `${(ratio * 100).toFixed(2)}%`;
+            drawDisplayCanvas();
+        }
+
+        splitOverlay.addEventListener('mousedown', (e) => {
+            draggingSplit = true;
+            updateSplitPosition(e.clientX);
+        });
+        splitOverlay.addEventListener('touchstart', (e) => {
+            draggingSplit = true;
+            if (e.touches[0]) updateSplitPosition(e.touches[0].clientX);
+        }, { passive: true });
+
+        window.addEventListener('mousemove', (e) => {
+            if (draggingSplit) updateSplitPosition(e.clientX);
+        });
+        window.addEventListener('touchmove', (e) => {
+            if (draggingSplit && e.touches[0]) updateSplitPosition(e.touches[0].clientX);
+        }, { passive: true });
+
+        window.addEventListener('mouseup', () => { draggingSplit = false; });
+        window.addEventListener('touchend', () => { draggingSplit = false; });
+
+        // -----------------------------
+        // 10. Initialization
+        // -----------------------------
+        window.addEventListener('load', () => {
+            // Wait briefly for Google Fonts (Hind Siliguri) so the default sample renders crisply
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(() => {
+                    syncControlsFromState();
+                    loadSampleSignboard('store', true);
+                });
+            } else {
+                syncControlsFromState();
+                loadSampleSignboard('store', true);
+            }
+        });
+    </script>
+</body>
+</html>

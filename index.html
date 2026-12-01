@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Efad's Tools Studio</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: light;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: #f8fafc;
+      color: #0f172a;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Soft editorial light background */
+    .studio-canvas {
+      background-color: #f8fafc;
+      background-image:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(59, 130, 246, 0.08), transparent),
+        radial-gradient(ellipse 60% 45% at 95% 15%, rgba(245, 158, 11, 0.05), transparent);
+    }
+
+    /* Welcome Splash Overlay Animations (GPU compositor-only: transform & opacity) */
+    #welcomeSplash {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #ffffff;
+      will-change: opacity, transform;
+      transition: opacity 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+                  visibility 0.5s;
+    }
+
+    #welcomeSplash.is-leaving {
+      opacity: 0;
+      transform: translate3d(0, 0, 0) scale(1.015);
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    @keyframes logoReveal {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, 12px, 0) scale(0.94);
+      }
+      100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+    }
+
+    @keyframes textReveal {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, 14px, 0);
+      }
+      100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+    }
+
+    @keyframes lineExpand {
+      0% {
+        transform: scaleX(0) translateZ(0);
+        opacity: 0;
+      }
+      100% {
+        transform: scaleX(1) translateZ(0);
+        opacity: 1;
+      }
+    }
+
+    .splash-logo {
+      will-change: transform, opacity;
+      animation: logoReveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .splash-kicker {
+      will-change: transform, opacity;
+      animation: textReveal 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+    }
+
+    .splash-title {
+      will-change: transform, opacity;
+      animation: textReveal 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both;
+    }
+
+    .splash-line {
+      will-change: transform, opacity;
+      transform-origin: center;
+      animation: lineExpand 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.42s both;
+    }
+
+    /* Main Content Entrance */
+    #mainWorkspace {
+      opacity: 0;
+      transform: translate3d(0, 8px, 0);
+      will-change: opacity, transform;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #mainWorkspace.is-visible {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+
+    /* Staggered Card Reveal (separate from hover transform) */
+    @keyframes cardEnter {
+      0% {
+        opacity: 0;
+        transform: translate3d(0, 14px, 0);
+      }
+      100% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
+      }
+    }
+
+    .card-reveal {
+      opacity: 0;
+      display: flex;
+      will-change: transform, opacity;
+    }
+
+    #mainWorkspace.is-visible .card-reveal {
+      animation: cardEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .tool-card {
+      width: 100%;
+      will-change: transform;
+      transition:
+        transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.2s ease;
+    }
+
+    .tool-card:hover {
+      transform: translate3d(0, -4px, 0);
+      box-shadow:
+        0 18px 36px -14px rgba(15, 23, 42, 0.08),
+        0 4px 12px -4px rgba(15, 23, 42, 0.04);
+    }
+
+    .tool-card:active {
+      transform: translate3d(0, -1px, 0) scale(0.995);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #welcomeSplash {
+        display: none;
+      }
+      #mainWorkspace,
+      .card-reveal {
+        opacity: 1;
+        transform: none;
+        animation: none !important;
+      }
+      .tool-card {
+        transition: box-shadow 0.2s ease, border-color 0.2s ease;
+      }
+    }
+  </style>
+</head>
+<body class="studio-canvas min-h-screen flex flex-col selection:bg-blue-100 selection:text-blue-900">
+
+  <!-- WELCOME INTRO ANIMATION -->
+  <div id="welcomeSplash" role="status" aria-label="Welcome to Efad's Tools Studio">
+    <div class="text-center px-6 flex flex-col items-center">
+      <!-- Studio Mark -->
+      <div class="splash-logo w-16 h-16 rounded-2xl bg-slate-900 text-white shadow-xl shadow-slate-900/15 flex items-center justify-center mb-6">
+        <svg class="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+          <rect x="3.5" y="3.5" width="7" height="7" rx="1.75" />
+          <rect x="13.5" y="3.5" width="7" height="7" rx="1.75" />
+          <rect x="3.5" y="13.5" width="7" height="7" rx="1.75" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 17h7M17 13.5v7" />
+        </svg>
+      </div>
+
+      <p class="splash-kicker text-xs font-semibold uppercase tracking-[0.22em] text-slate-400 mb-2">
+        Welcome to
+      </p>
+
+      <h1 class="splash-title font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">
+        Efad's Tools Studio
+      </h1>
+
+      <div class="splash-line mt-5 w-20 h-0.5 rounded-full bg-gradient-to-r from-blue-500 via-indigo-500 to-amber-500"></div>
+    </div>
+  </div>
+
+  <!-- MAIN CLEAN LIGHT WORKSPACE -->
+  <div id="mainWorkspace" class="flex-1 flex flex-col">
+
+    <!-- Minimal Header -->
+    <header class="w-full border-b border-slate-200/80 bg-white/95 sticky top-0 z-20">
+      <div class="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-sm">
+            <svg class="w-[18px] h-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <rect x="3.5" y="3.5" width="7" height="7" rx="1.75" />
+              <rect x="13.5" y="3.5" width="7" height="7" rx="1.75" />
+              <rect x="3.5" y="13.5" width="7" height="7" rx="1.75" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 17h7M17 13.5v7" />
+            </svg>
+          </div>
+          <span class="font-display font-bold text-base tracking-tight text-slate-900">
+            Efad's Tools Studio
+          </span>
+        </div>
+
+        <span class="text-xs font-medium text-slate-500">
+          5 Tools Available
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-12 sm:py-16 flex flex-col justify-center">
+
+      <!-- Clean Intro Copy -->
+      <div class="max-w-2xl mb-10 sm:mb-12">
+        <h2 class="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">
+          Your Creative Studio
+        </h2>
+        <p class="mt-3 text-base text-slate-500 leading-relaxed">
+          Choose a tool below to open it in a new tab and start working right away.
+        </p>
+      </div>
+
+      <!-- Neat Responsive Grid of Tools -->
+      <div id="toolsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6"></div>
+
+    </main>
+
+    <!-- Quiet Minimal Footer -->
+    <footer class="w-full py-6 text-center text-xs text-slate-400">
+      Efad's Tools Studio &middot; Click any tool to launch in a new tab
+    </footer>
+
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const TOOLS = [
+        {
+          name: 'Rectify',
+          subtitle: '4-Point Perspective Fixer',
+          description: 'Straighten skewed photos, posters, signboards, and documents with four precision corner handles.',
+          file: 'rectify_4_point_perspective_fixer.html',
+          iconBg: 'bg-indigo-50 text-indigo-600 ring-indigo-100',
+          hoverBorder: 'hover:border-indigo-200',
+          ctaColor: 'group-hover:text-indigo-600',
+          icon: `<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 7.5L19 4l-2 16-12-2.5V7.5z" />
+            <circle cx="5" cy="7.5" r="1.4" fill="currentColor" />
+            <circle cx="19" cy="4" r="1.4" fill="currentColor" />
+            <circle cx="17" cy="20" r="1.4" fill="currentColor" />
+            <circle cx="5" cy="17.5" r="1.4" fill="currentColor" />
+          </svg>`
+        },
+        {
+          name: 'MultiCrop Studio',
+          subtitle: 'Multi-Crop Image Slicer',
+          description: 'Slice a single image into multiple custom crop zones or uniform grids and export individually or as a ZIP.',
+          file: 'multicrop_studio.html',
+          iconBg: 'bg-cyan-50 text-cyan-600 ring-cyan-100',
+          hoverBorder: 'hover:border-cyan-200',
+          ctaColor: 'group-hover:text-cyan-600',
+          icon: `<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 3v13a2 2 0 002 2h13M18 21V8a2 2 0 00-2-2H3" />
+            <rect x="9.5" y="9.5" width="5" height="5" rx="0.75" />
+          </svg>`
+        },
+        {
+          name: 'FreeTransform Studio',
+          subtitle: 'Stretch & Resize Tool',
+          description: 'Resize, stretch to exact pixel dimensions or aspect ratios, crop, rotate, and flip images effortlessly.',
+          file: 'freetransform_studio.html',
+          iconBg: 'bg-blue-50 text-blue-600 ring-blue-100',
+          hoverBorder: 'hover:border-blue-200',
+          ctaColor: 'group-hover:text-blue-600',
+          icon: `<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
+            <rect x="7" y="7" width="10" height="10" rx="1.5" />
+          </svg>`
+        },
+        {
+          name: 'Signboard Weathering',
+          subtitle: 'Fade, Grime & Rust Studio',
+          description: 'Add realistic sun-bleached fades, monsoon grime, and rust overlays to single signboards or entire batches.',
+          file: 'signboard_weathering_studio.html',
+          iconBg: 'bg-amber-50 text-amber-600 ring-amber-100',
+          hoverBorder: 'hover:border-amber-200',
+          ctaColor: 'group-hover:text-amber-600',
+          icon: `<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <rect x="3.5" y="5.5" width="17" height="11" rx="2" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 9.5h9M7.5 13h5.5M7.5 16.5v2.5M16.5 16.5v2.5" />
+          </svg>`
+        },
+        {
+          name: 'BezelForge Studio',
+          subtitle: 'Metallic Frame Generator',
+          description: 'Generate crisp, textured metallic bezel rectangles with pebbled matte cores and transparent PNG export.',
+          file: 'bezelforge_textured_metallic_rectangle_studio.html',
+          iconBg: 'bg-slate-100 text-slate-700 ring-slate-200',
+          hoverBorder: 'hover:border-slate-300',
+          ctaColor: 'group-hover:text-slate-900',
+          icon: `<svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="6" width="18" height="12" rx="3" />
+            <rect x="6.5" y="9.5" width="11" height="5" rx="1" />
+          </svg>`
+        }
+      ];
+
+      const grid = document.getElementById('toolsGrid');
+      const splash = document.getElementById('welcomeSplash');
+      const mainWorkspace = document.getElementById('mainWorkspace');
+
+      // Render neat tool cards as native new-tab links
+      grid.innerHTML = TOOLS.map((tool, index) => `
+        <div class="card-reveal" style="animation-delay: ${index * 75}ms">
+          <a
+            href="${tool.file}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="tool-card group rounded-2xl bg-white border border-slate-200/90 ${tool.hoverBorder} p-6 sm:p-7 flex flex-col justify-between gap-6 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+          >
+            <div>
+              <div class="flex items-start justify-between gap-4 mb-5">
+                <div class="w-12 h-12 rounded-2xl ${tool.iconBg} ring-1 flex items-center justify-center shrink-0 transition-transform duration-300 group-hover:scale-105">
+                  ${tool.icon}
+                </div>
+                <span class="w-8 h-8 rounded-full bg-slate-50 group-hover:bg-slate-100 text-slate-400 ${tool.ctaColor} flex items-center justify-center transition-colors">
+                  <svg class="w-4 h-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 17L17 7M9 7h8v8" />
+                  </svg>
+                </span>
+              </div>
+
+              <h3 class="font-display text-lg font-semibold text-slate-900 tracking-tight">
+                ${tool.name}
+              </h3>
+              <p class="text-xs font-medium text-slate-400 mt-0.5">
+                ${tool.subtitle}
+              </p>
+              <p class="mt-3 text-sm text-slate-600 leading-relaxed">
+                ${tool.description}
+              </p>
+            </div>
+
+            <div class="pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-semibold text-slate-500 ${tool.ctaColor} transition-colors">
+              <span>Open tool</span>
+              <span class="transition-transform duration-200 group-hover:translate-x-1">&rarr;</span>
+            </div>
+          </a>
+        </div>
+      `).join('');
+
+      // Welcome splash sequence -> smooth reveal of tool grid
+      const prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      function revealWorkspace() {
+        splash.classList.add('is-leaving');
+        mainWorkspace.classList.add('is-visible');
+      }
+
+      if (prefersReducedMotion) {
+        revealWorkspace();
+      } else if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', () => {
+          setTimeout(revealWorkspace, 1450);
+        });
+      } else {
+        setTimeout(revealWorkspace, 1450);
+      }
+    })();
+  </script>
+</body>
+</html>

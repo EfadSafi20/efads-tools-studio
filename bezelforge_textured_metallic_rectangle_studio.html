@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BezelForge — Textured Metallic Rectangle Generator</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            panel: '#121316',
+            panelBorder: '#23262d',
+            surface: '#181a1f',
+            accent: '#3b82f6'
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Transparency checkerboard pattern for preview viewport */
+    .bg-checkerboard-dark {
+      background-color: #141518;
+      background-image: 
+        linear-gradient(45deg, #1d1f24 25%, transparent 25%), 
+        linear-gradient(-45deg, #1d1f24 25%, transparent 25%), 
+        linear-gradient(45deg, transparent 75%, #1d1f24 75%), 
+        linear-gradient(-45deg, transparent 75%, #1d1f24 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0px;
+    }
+
+    .bg-checkerboard-light {
+      background-color: #e5e7eb;
+      background-image: 
+        linear-gradient(45deg, #d1d5db 25%, transparent 25%), 
+        linear-gradient(-45deg, #d1d5db 25%, transparent 25%), 
+        linear-gradient(45deg, transparent 75%, #d1d5db 75%), 
+        linear-gradient(-45deg, transparent 75%, #d1d5db 75%);
+      background-size: 24px 24px;
+      background-position: 0 0, 0 12px, 12px -12px, -12px 0px;
+    }
+
+    /* Custom sleek range sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 999px;
+      background: #262932;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      border: 2px solid #3b82f6;
+      margin-top: -5px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.5);
+      transition: transform 0.12s ease, background-color 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+      background: #ffffff;
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #121316;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2b2f3a;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3d4352;
+    }
+  </style>
+</head>
+<body class="bg-[#0b0c0e] text-slate-100 font-sans antialiased selection:bg-blue-500/30 selection:text-blue-200 min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Top Navigation & Action Bar -->
+  <header class="h-16 border-b border-panelBorder bg-panel/90 backdrop-blur-md px-4 lg:px-6 flex items-center justify-between sticky top-0 z-30">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-600 via-slate-800 to-zinc-950 p-[2px] shadow-inner flex items-center justify-center border border-slate-500/40">
+        <div class="w-full h-full rounded-[9px] bg-[#16171a] flex items-center justify-center">
+          <div class="w-4 h-2 rounded-sm border border-slate-400 bg-zinc-900"></div>
+        </div>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-semibold text-sm sm:text-base tracking-tight text-white">BezelForge Studio</h1>
+          <span class="text-[11px] font-mono uppercase px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20">PNG Generator</span>
+        </div>
+        <p class="text-xs text-slate-400 hidden sm:block">Procedural Metallic Bezel &amp; Pebbled Matte Core Generator</p>
+      </div>
+    </div>
+
+    <!-- Live Readout & Export Buttons -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <div id="dimensionBadge" class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg bg-surface border border-panelBorder text-xs font-mono text-slate-300">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="badgeText">920 × 216 px</span>
+        <span class="text-slate-500">|</span>
+        <span class="text-slate-400">Alpha PNG</span>
+      </div>
+
+      <button id="resetBtn" type="button" class="px-3 py-2 rounded-lg bg-surface hover:bg-slate-800 text-slate-300 border border-panelBorder text-xs font-medium transition flex items-center gap-1.5" title="Reset to exact reference look">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+        <span class="hidden sm:inline">Reset Reference</span>
+      </button>
+
+      <button id="exportPngBtn" type="button" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white font-medium text-xs sm:text-sm shadow-lg shadow-blue-600/25 transition flex items-center gap-2">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+        </svg>
+        <span>Export Transparent PNG</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+
+    <!-- Left/Center Interactive Viewport -->
+    <main class="flex-1 flex flex-col min-h-[380px] lg:min-h-0 relative bg-checkerboard-dark transition-colors duration-200" id="viewportContainer">
+      
+      <!-- Top Viewport Floating Toolbar -->
+      <div class="p-3 sm:p-4 flex flex-wrap items-center justify-between gap-2 z-10 pointer-events-none">
+        <!-- Quick Dimension Presets -->
+        <div class="flex flex-wrap items-center gap-1.5 bg-panel/90 backdrop-blur-md border border-panelBorder p-1.5 rounded-xl pointer-events-auto shadow-lg">
+          <span class="text-[11px] font-medium text-slate-400 px-2">Sizes:</span>
+          <button type="button" data-size="920x216x38" class="size-preset-btn px-2.5 py-1 rounded-lg text-xs font-mono bg-blue-500/20 text-blue-300 border border-blue-500/30 transition">
+            920×216 (Ref)
+          </button>
+          <button type="button" data-size="1200x260x44" class="size-preset-btn px-2.5 py-1 rounded-lg text-xs font-mono text-slate-300 hover:bg-slate-800 transition">
+            1200×260
+          </button>
+          <button type="button" data-size="640x180x32" class="size-preset-btn px-2.5 py-1 rounded-lg text-xs font-mono text-slate-300 hover:bg-slate-800 transition">
+            640×180
+          </button>
+          <button type="button" data-size="500x320x36" class="size-preset-btn px-2.5 py-1 rounded-lg text-xs font-mono text-slate-300 hover:bg-slate-800 transition">
+            500×320
+          </button>
+          <button type="button" data-size="400x400x48" class="size-preset-btn px-2.5 py-1 rounded-lg text-xs font-mono text-slate-300 hover:bg-slate-800 transition">
+            400×400
+          </button>
+        </div>
+
+        <!-- Preview Backdrop & Zoom Controls -->
+        <div class="flex items-center gap-2 bg-panel/90 backdrop-blur-md border border-panelBorder p-1.5 rounded-xl pointer-events-auto shadow-lg">
+          <span class="text-[11px] text-slate-400 px-1.5 hidden sm:inline">Backdrop:</span>
+          <button type="button" data-bg="checker-dark" class="bg-btn px-2 py-1 rounded-lg text-xs font-medium bg-slate-800 text-white border border-slate-600" title="Dark Transparency Grid">
+            Grid Dark
+          </button>
+          <button type="button" data-bg="checker-light" class="bg-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white" title="Light Transparency Grid">
+            Grid Light
+          </button>
+          <button type="button" data-bg="solid-black" class="bg-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white" title="Pure Black Backdrop">
+            Black
+          </button>
+          <button type="button" data-bg="solid-white" class="bg-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white" title="Pure White Backdrop">
+            White
+          </button>
+
+          <div class="h-4 w-[1px] bg-panelBorder mx-1"></div>
+
+          <button type="button" id="zoomFitBtn" class="px-2 py-1 rounded-lg text-xs font-mono text-slate-300 hover:bg-slate-800" title="Scale preview to fit viewport">
+            Fit
+          </button>
+          <button type="button" id="zoom100Btn" class="px-2 py-1 rounded-lg text-xs font-mono text-slate-300 hover:bg-slate-800" title="View at 1:1 actual pixel size">
+            100%
+          </button>
+        </div>
+      </div>
+
+      <!-- Canvas Stage -->
+      <div id="canvasStage" class="flex-1 flex items-center justify-center p-6 sm:p-10 overflow-auto relative select-none">
+        <div id="canvasWrapper" class="relative inline-flex items-center justify-center transition-transform duration-150">
+          <!-- Dimension Overlay Rulers (Optional toggle) -->
+          <div id="rulerTop" class="absolute -top-6 left-0 right-0 flex items-center justify-center pointer-events-none">
+            <div class="w-full border-b border-dashed border-blue-400/50 flex justify-center">
+              <span id="rulerLengthLabel" class="px-2 py-0.5 -mb-2.5 bg-[#0b0c0e]/90 text-blue-300 font-mono text-[11px] rounded border border-blue-500/30">920 px</span>
+            </div>
+          </div>
+          <div id="rulerLeft" class="absolute -left-8 top-0 bottom-0 flex items-center justify-center pointer-events-none">
+            <div class="h-full border-r border-dashed border-blue-400/50 flex items-center">
+              <span id="rulerHeightLabel" class="px-1.5 py-0.5 -mr-3 bg-[#0b0c0e]/90 text-blue-300 font-mono text-[11px] rounded border border-blue-500/30 -rotate-90 whitespace-nowrap">216 px</span>
+            </div>
+          </div>
+
+          <!-- Actual Exportable High-Precision Canvas -->
+          <canvas id="rectCanvas" class="block max-w-full h-auto rounded-sm"></canvas>
+        </div>
+      </div>
+
+      <!-- Bottom Viewport Status Bar -->
+      <div class="px-4 py-2.5 bg-panel/85 backdrop-blur-md border-t border-panelBorder flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+        <div class="flex items-center gap-4">
+          <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+            <input type="checkbox" id="showRulersToggle" checked class="rounded bg-surface border-panelBorder text-blue-500 focus:ring-0" />
+            <span>Show Dimension Guides</span>
+          </label>
+          <span class="hidden sm:inline text-slate-600">•</span>
+          <span class="hidden sm:inline">Outside corners are 100% transparent in exported PNG</span>
+        </div>
+        <div class="font-mono text-[11px] text-slate-400" id="renderTimeLabel">
+          Rendered in 6 ms
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Control Sidebar -->
+    <aside class="w-full lg:w-[400px] xl:w-[430px] bg-panel border-t lg:border-t-0 lg:border-l border-panelBorder flex flex-col lg:h-[calc(100vh-4rem)] overflow-y-auto">
+      
+      <!-- Material Style Presets -->
+      <div class="p-4 sm:p-5 border-b border-panelBorder">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Finish Presets</h2>
+          <span class="text-[11px] text-slate-500">Click to apply</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2">
+          <button type="button" data-preset="reference" class="preset-card p-2.5 rounded-xl bg-surface border border-blue-500/60 text-left hover:border-blue-400 transition flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-lg bg-zinc-900 border-2 border-slate-400 shrink-0 shadow-inner"></span>
+            <div class="min-w-0">
+              <div class="text-xs font-medium text-white truncate">Reference Match</div>
+              <div class="text-[10px] text-slate-400 truncate">Gunmetal + Pebble</div>
+            </div>
+          </button>
+          <button type="button" data-preset="silver" class="preset-card p-2.5 rounded-xl bg-surface border border-panelBorder text-left hover:border-slate-600 transition flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-lg bg-zinc-900 border-2 border-slate-200 shrink-0 shadow-inner"></span>
+            <div class="min-w-0">
+              <div class="text-xs font-medium text-white truncate">Chrome &amp; Grain</div>
+              <div class="text-[10px] text-slate-400 truncate">Bright Steel Bezel</div>
+            </div>
+          </button>
+          <button type="button" data-preset="stealth" class="preset-card p-2.5 rounded-xl bg-surface border border-panelBorder text-left hover:border-slate-600 transition flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-lg bg-black border-2 border-zinc-600 shrink-0 shadow-inner"></span>
+            <div class="min-w-0">
+              <div class="text-xs font-medium text-white truncate">Stealth PVD</div>
+              <div class="text-[10px] text-slate-400 truncate">Dark Titanium</div>
+            </div>
+          </button>
+          <button type="button" data-preset="bronze" class="preset-card p-2.5 rounded-xl bg-surface border border-panelBorder text-left hover:border-slate-600 transition flex items-center gap-2.5">
+            <span class="w-6 h-6 rounded-lg bg-stone-950 border-2 border-amber-600/80 shrink-0 shadow-inner"></span>
+            <div class="min-w-0">
+              <div class="text-xs font-medium text-white truncate">Anodized Bronze</div>
+              <div class="text-[10px] text-slate-400 truncate">Warm Brass Frame</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Section 1: Dimensions & Geometry -->
+      <div class="p-4 sm:p-5 border-b border-panelBorder space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+            <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+            </svg>
+            1. Dimensions (Length &amp; Height)
+          </h2>
+          <span class="text-[11px] font-mono text-slate-400">Exact Pixels</span>
+        </div>
+
+        <!-- Length (Width) Input + Slider -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label for="widthInput" class="text-xs font-medium text-slate-300">Length (Width)</label>
+            <div class="flex items-center gap-1">
+              <input id="widthInput" type="number" min="64" max="3200" step="1" value="920" class="w-20 px-2 py-1 rounded-lg bg-surface border border-panelBorder text-right font-mono text-xs text-white focus:outline-none focus:border-blue-500" />
+              <span class="text-xs font-mono text-slate-500">px</span>
+            </div>
+          </div>
+          <input id="widthSlider" type="range" min="100" max="2400" step="1" value="920" class="w-full" />
+        </div>
+
+        <!-- Height Input + Slider -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label for="heightInput" class="text-xs font-medium text-slate-300">Height</label>
+            <div class="flex items-center gap-1">
+              <input id="heightInput" type="number" min="48" max="2400" step="1" value="216" class="w-20 px-2 py-1 rounded-lg bg-surface border border-panelBorder text-right font-mono text-xs text-white focus:outline-none focus:border-blue-500" />
+              <span class="text-xs font-mono text-slate-500">px</span>
+            </div>
+          </div>
+          <input id="heightSlider" type="range" min="48" max="1400" step="1" value="216" class="w-full" />
+        </div>
+
+        <!-- Corner Radius -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <label for="radiusInput" class="text-xs font-medium text-slate-300">Corner Radius</label>
+              <button type="button" id="pillRadiusBtn" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition">
+                Max Pill
+              </button>
+            </div>
+            <div class="flex items-center gap-1">
+              <input id="radiusInput" type="number" min="4" max="1000" step="1" value="38" class="w-20 px-2 py-1 rounded-lg bg-surface border border-panelBorder text-right font-mono text-xs text-white focus:outline-none focus:border-blue-500" />
+              <span class="text-xs font-mono text-slate-500">px</span>
+            </div>
+          </div>
+          <input id="radiusSlider" type="range" min="4" max="250" step="1" value="38" class="w-full" />
+        </div>
+      </div>
+
+      <!-- Section 2: Metallic Bezel Controls -->
+      <div class="p-4 sm:p-5 border-b border-panelBorder space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+            <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+            </svg>
+            2. Metallic Frame / Bezel
+          </h2>
+        </div>
+
+        <!-- Bezel Thickness -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="bezelWidthSlider" class="text-slate-300">Bezel Thickness</label>
+            <span id="bezelWidthVal" class="font-mono text-slate-400">11 px</span>
+          </div>
+          <input id="bezelWidthSlider" type="range" min="2" max="48" step="0.5" value="11" class="w-full" />
+        </div>
+
+        <!-- Bezel Metallic Sheen / Brightness -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="bezelSheenSlider" class="text-slate-300">Metallic Gradient Contrast</label>
+            <span id="bezelSheenVal" class="font-mono text-slate-400">115%</span>
+          </div>
+          <input id="bezelSheenSlider" type="range" min="20" max="200" step="1" value="115" class="w-full" />
+        </div>
+
+        <!-- Bevel Cross-Section Gradient -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="bevelGradientSlider" class="text-slate-300">Rim Bevel Gradient (Outer → Inner)</label>
+            <span id="bevelGradientVal" class="font-mono text-slate-400">100%</span>
+          </div>
+          <input id="bevelGradientSlider" type="range" min="0" max="160" step="1" value="100" class="w-full" />
+        </div>
+
+        <!-- Bezel Reflection Angle -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="lightAngleSlider" class="text-slate-300">Gradient Sweep Position / Angle</label>
+            <span id="lightAngleVal" class="font-mono text-slate-400">-28°</span>
+          </div>
+          <input id="lightAngleSlider" type="range" min="-180" max="180" step="1" value="-28" class="w-full" />
+        </div>
+
+        <!-- Bezel Color Tint & Recessed Depth -->
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <div class="space-y-1">
+            <label for="bezelColorInput" class="block text-xs text-slate-400">Metal Tint</label>
+            <div class="flex items-center gap-2 bg-surface border border-panelBorder rounded-lg px-2.5 py-1.5">
+              <input id="bezelColorInput" type="color" value="#76808a" class="w-6 h-6 rounded bg-transparent border-0 cursor-pointer" />
+              <span id="bezelColorHex" class="font-mono text-xs text-slate-300">#76808A</span>
+            </div>
+          </div>
+
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <label for="innerShadowSlider" class="text-slate-400">Recess Depth</label>
+              <span id="innerShadowVal" class="font-mono text-slate-400">10px</span>
+            </div>
+            <input id="innerShadowSlider" type="range" min="0" max="32" step="1" value="10" class="w-full mt-2" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Section 3: Inner Pebbled Matte Texture -->
+      <div class="p-4 sm:p-5 border-b border-panelBorder space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+            <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"/>
+            </svg>
+            3. Inner Pebbled Texture
+          </h2>
+          <button type="button" id="reseedBtn" class="text-[11px] px-2 py-0.5 rounded bg-surface hover:bg-slate-800 text-slate-300 border border-panelBorder transition">
+            Randomize Seed
+          </button>
+        </div>
+
+        <!-- Pebble Scale / Grain Size -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="grainScaleSlider" class="text-slate-300">Pebble Grain Scale</label>
+            <span id="grainScaleVal" class="font-mono text-slate-400">3.4 px</span>
+          </div>
+          <input id="grainScaleSlider" type="range" min="1.4" max="9.0" step="0.1" value="3.4" class="w-full" />
+        </div>
+
+        <!-- Emboss / Relief Depth -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="bumpDepthSlider" class="text-slate-300">Texture Relief / Contrast</label>
+            <span id="bumpDepthVal" class="font-mono text-slate-400">100%</span>
+          </div>
+          <input id="bumpDepthSlider" type="range" min="0" max="200" step="2" value="100" class="w-full" />
+        </div>
+
+        <!-- Fine Micro-Grit -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="microGritSlider" class="text-slate-300">Fine Sandblast Grit</label>
+            <span id="microGritVal" class="font-mono text-slate-400">45%</span>
+          </div>
+          <input id="microGritSlider" type="range" min="0" max="100" step="1" value="45" class="w-full" />
+        </div>
+
+        <!-- Core Color -->
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-xs text-slate-300">Inner Surface Base Color</span>
+          <div class="flex items-center gap-2 bg-surface border border-panelBorder rounded-lg px-2.5 py-1">
+            <input id="coreColorInput" type="color" value="#1a1a1b" class="w-6 h-6 rounded bg-transparent border-0 cursor-pointer" />
+            <span id="coreColorHex" class="font-mono text-xs text-slate-300">#1A1A1B</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Export Actions Footer -->
+      <div class="p-4 sm:p-5 mt-auto bg-surface/50 space-y-3">
+        <button id="exportPngBottomBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-sm shadow-lg shadow-blue-600/20 transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+          </svg>
+          <span>Download Transparent PNG</span>
+        </button>
+        <div id="toastMessage" class="hidden text-center text-xs py-1.5 px-3 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          Transparent PNG exported!
+        </div>
+      </div>
+
+    </aside>
+  </div>
+
+  <script>
+    /**
+     * BezelForge Studio — High-Precision Procedural Metallic Bezel & Pebbled Core Engine
+     * Uses analytical Rounded-Rectangle Signed Distance Fields (SDF) for sub-pixel anti-aliased
+     * transparency, 3D bezel profile shading, and seamless multi-octave cellular/billow bump mapping.
+     */
+
+    // --- Default State (Calibrated to match uploaded reference image_3d0fe9.jpg) ---
+    const DEFAULT_STATE = {
+      width: 920,
+      height: 216,
+      radius: 38,
+      bezelWidth: 11,
+      bezelSheen: 115,
+      bevelGradient: 100,
+      lightAngle: -28,
+      bezelColor: '#76808a',
+      innerShadow: 10,
+      grainScale: 3.4,
+      bumpDepth: 100,
+      microGrit: 45,
+      coreColor: '#1a1a1b',
+      seed: 1337
+    };
+
+    const state = { ...DEFAULT_STATE };
+
+    // DOM Elements
+    const canvas = document.getElementById('rectCanvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const canvasStage = document.getElementById('canvasStage');
+    const canvasWrapper = document.getElementById('canvasWrapper');
+    const viewportContainer = document.getElementById('viewportContainer');
+
+    // Inputs
+    const widthInput = document.getElementById('widthInput');
+    const widthSlider = document.getElementById('widthSlider');
+    const heightInput = document.getElementById('heightInput');
+    const heightSlider = document.getElementById('heightSlider');
+    const radiusInput = document.getElementById('radiusInput');
+    const radiusSlider = document.getElementById('radiusSlider');
+    const bezelWidthSlider = document.getElementById('bezelWidthSlider');
+    const bezelSheenSlider = document.getElementById('bezelSheenSlider');
+    const bevelGradientSlider = document.getElementById('bevelGradientSlider');
+    const lightAngleSlider = document.getElementById('lightAngleSlider');
+    const bezelColorInput = document.getElementById('bezelColorInput');
+    const innerShadowSlider = document.getElementById('innerShadowSlider');
+    const grainScaleSlider = document.getElementById('grainScaleSlider');
+    const bumpDepthSlider = document.getElementById('bumpDepthSlider');
+    const microGritSlider = document.getElementById('microGritSlider');
+    const coreColorInput = document.getElementById('coreColorInput');
+
+    // Labels
+    const badgeText = document.getElementById('badgeText');
+    const rulerLengthLabel = document.getElementById('rulerLengthLabel');
+    const rulerHeightLabel = document.getElementById('rulerHeightLabel');
+    const rulerTop = document.getElementById('rulerTop');
+    const rulerLeft = document.getElementById('rulerLeft');
+    const renderTimeLabel = document.getElementById('renderTimeLabel');
+
+    // Cached Seamless Bump Texture Tile (512x512) for instant high-res rendering
+    const TILE_SIZE = 512;
+    const TILE_MASK = TILE_SIZE - 1;
+    let cachedSlopeX = new Float32Array(TILE_SIZE * TILE_SIZE);
+    let cachedSlopeY = new Float32Array(TILE_SIZE * TILE_SIZE);
+    let cachedHeight = new Float32Array(TILE_SIZE * TILE_SIZE);
+    let cachedBrush = new Float32Array(TILE_SIZE * TILE_SIZE);
+    let lastNoiseKey = '';
+
+    // --- Fast Deterministic PRNG & 2D Periodic Value/Billow Noise ---
+    function buildNoiseTile(seed, grainScale, microGritRatio) {
+      const key = `${seed}_${grainScale.toFixed(2)}_${microGritRatio.toFixed(2)}`;
+      if (key === lastNoiseKey) return;
+      lastNoiseKey = key;
+
+      // Permutation table seeded
+      const perm = new Uint8Array(512);
+      const gradX = new Float32Array(256);
+      const gradY = new Float32Array(256);
+      let s = seed | 0;
+      const rand = () => {
+        s = (s + 0x6D2B79F5) | 0;
+        let t = Math.imul(s ^ (s >>> 15), 1 | s);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+
+      for (let i = 0; i < 256; i++) {
+        perm[i] = i;
+        const angle = rand() * Math.PI * 2;
+        gradX[i] = Math.cos(angle);
+        gradY[i] = Math.sin(angle);
+      }
+      for (let i = 255; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        const tmp = perm[i];
+        perm[i] = perm[j];
+        perm[j] = tmp;
+      }
+      for (let i = 0; i < 256; i++) perm[i + 256] = perm[i];
+
+      // Seamless periodic 2D gradient noise with periodP
+      function periodicNoise(x, y, period) {
+        const xi0 = Math.floor(x);
+        const yi0 = Math.floor(y);
+        const xf = x - xi0;
+        const yf = y - yi0;
+
+        const x0 = ((xi0 % period) + period) % period;
+        const y0 = ((yi0 % period) + period) % period;
+        const x1 = (x0 + 1) % period;
+        const y1 = (y0 + 1) % period;
+
+        const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10);
+        const v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+
+        const aa = perm[(perm[x0 & 255] + (y0 & 255)) & 255];
+        const ab = perm[(perm[x0 & 255] + (y1 & 255)) & 255];
+        const ba = perm[(perm[x1 & 255] + (y0 & 255)) & 255];
+        const bb = perm[(perm[x1 & 255] + (y1 & 255)) & 255];
+
+        const n00 = gradX[aa] * xf + gradY[aa] * yf;
+        const n10 = gradX[ba] * (xf - 1) + gradY[ba] * yf;
+        const n01 = gradX[ab] * xf + gradY[ab] * (yf - 1);
+        const n11 = gradX[bb] * (xf - 1) + gradY[bb] * (yf - 1);
+
+        const nx0 = n00 + u * (n10 - n00);
+        const nx1 = n01 + u * (n11 - n01);
+        return nx0 + v * (nx1 - nx0);
+      }
+
+      // Compute integer periods so the 512x512 tile wraps seamlessly
+      const basePeriod = Math.max(16, Math.round(TILE_SIZE / grainScale));
+      const medPeriod = Math.min(256, basePeriod * 2);
+      const finePeriod = Math.min(256, basePeriod * 4);
+
+      const invTile = 1 / TILE_SIZE;
+      const gritAmt = microGritRatio * 0.32;
+
+      for (let y = 0; y < TILE_SIZE; y++) {
+        const ny = y * invTile;
+        const rowOffset = y * TILE_SIZE;
+        for (let x = 0; x < TILE_SIZE; x++) {
+          const nx = x * invTile;
+
+          // Domain warping for natural organic leatherette/powder-coat look
+          const warpX = periodicNoise(nx * basePeriod + 17.3, ny * basePeriod + 9.1, basePeriod) * 0.35;
+          const warpY = periodicNoise(nx * basePeriod + 43.7, ny * basePeriod + 29.4, basePeriod) * 0.35;
+
+          // Primary Billow / Pebble octave: 1 - |noise| creates rounded pebbles with recessed crevices
+          const n1 = periodicNoise(nx * basePeriod + warpX, ny * basePeriod + warpY, basePeriod);
+          const billow1 = 1.0 - Math.abs(n1); // [0..1]
+
+          // Secondary medium cellular/pebble detail
+          const n2 = periodicNoise(nx * medPeriod - warpY, ny * medPeriod + warpX, medPeriod);
+          const billow2 = 1.0 - Math.abs(n2);
+
+          // Fine octave
+          const n3 = periodicNoise(nx * finePeriod, ny * finePeriod, finePeriod);
+
+          // High-frequency sandblast micro-grit
+          const grit = (rand() - 0.5) * gritAmt;
+
+          // Combine into physical surface height H
+          const h = (billow1 * 0.56 + billow2 * 0.30 + n3 * 0.14) + grit;
+          cachedHeight[rowOffset + x] = h;
+
+          // Anisotropic brushed metal micro-texture for the bezel
+          cachedBrush[rowOffset + x] = n2 * 0.6 + n3 * 0.4;
+        }
+      }
+
+      // Compute directional surface gradients (dH/dx, dH/dy) via central differences
+      for (let y = 0; y < TILE_SIZE; y++) {
+        const yPrev = ((y - 1) & TILE_MASK) * TILE_SIZE;
+        const yCurr = y * TILE_SIZE;
+        const yNext = ((y + 1) & TILE_MASK) * TILE_SIZE;
+
+        for (let x = 0; x < TILE_SIZE; x++) {
+          const xPrev = (x - 1) & TILE_MASK;
+          const xNext = (x + 1) & TILE_MASK;
+
+          cachedSlopeX[yCurr + x] = (cachedHeight[yCurr + xNext] - cachedHeight[yCurr + xPrev]) * 0.5;
+          cachedSlopeY[yCurr + x] = (cachedHeight[yNext + x] - cachedHeight[yPrev + x]) * 0.5;
+        }
+      }
+    }
+
+    // --- Helper: Parse Hex Color to RGB [0..255] ---
+    function hexToRgb(hex) {
+      const clean = hex.replace('#', '');
+      const num = parseInt(clean, 16);
+      return {
+        r: (num >> 16) & 255,
+        g: (num >> 8) & 255,
+        b: num & 255
+      };
+    }
+
+    function clampByte(v) {
+      return v < 0 ? 0 : (v > 255 ? 255 : (v | 0));
+    }
+
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    /**
+     * Multi-Stop Metallic Color Ramp
+     * Maps a normalized reflection value m in [0..1] through a 5-stop metallic gradient:
+     *   0.00 -> Deep Dark Gunmetal Shadow
+     *   0.28 -> Low-Mid Anodized Slate
+     *   0.52 -> Base Brushed Metal Tint (user's chosen metal color)
+     *   0.78 -> Bright Machined Silver
+     *   1.00 -> Crisp Chrome Specular Highlight
+     */
+    function sampleMetallicRamp(m, baseR, baseG, baseB) {
+      const v = m < 0 ? 0 : (m > 1 ? 1 : m);
+
+      // 5 stops derived from base metal tint so any color looks genuinely metallic
+      const s0R = baseR * 0.24, s0G = baseG * 0.25, s0B = baseB * 0.27; // 0.00 Deep shadow
+      const s1R = baseR * 0.56, s1G = baseG * 0.57, s1B = baseB * 0.60; // 0.28 Dark gunmetal
+      const s2R = baseR * 0.96, s2G = baseG * 0.97, s2B = baseB * 0.99; // 0.52 Mid steel
+      const s3R = baseR + (235 - baseR) * 0.62,
+            s3G = baseG + (238 - baseG) * 0.62,
+            s3B = baseB + (242 - baseB) * 0.65;                         // 0.78 Bright silver
+      const s4R = 248, s4G = 250, s4B = 253;                            // 1.00 Chrome specular
+
+      if (v < 0.28) {
+        const k = v / 0.28;
+        return [s0R + (s1R - s0R) * k, s0G + (s1G - s0G) * k, s0B + (s1B - s0B) * k];
+      } else if (v < 0.52) {
+        const k = (v - 0.28) / 0.24;
+        return [s1R + (s2R - s1R) * k, s1G + (s2G - s1G) * k, s1B + (s2B - s1B) * k];
+      } else if (v < 0.78) {
+        const k = (v - 0.52) / 0.26;
+        return [s2R + (s3R - s2R) * k, s2G + (s3G - s2G) * k, s2B + (s3B - s2B) * k];
+      } else {
+        const k = (v - 0.78) / 0.22;
+        return [s3R + (s4R - s3R) * k, s3G + (s4G - s3G) * k, s3B + (s4B - s3B) * k];
+      }
+    }
+
+    // --- Main Procedural Renderer ---
+    function renderRectangle() {
+      const t0 = performance.now();
+
+      const W = Math.max(64, Math.min(3200, Math.round(state.width)));
+      const H = Math.max(48, Math.min(2400, Math.round(state.height)));
+      const maxAllowedRadius = Math.floor(Math.min(W, H) / 2);
+      const R = Math.max(4, Math.min(maxAllowedRadius, Math.round(state.radius)));
+
+      if (canvas.width !== W || canvas.height !== H) {
+        canvas.width = W;
+        canvas.height = H;
+      }
+
+      // Ensure noise tile is up-to-date
+      buildNoiseTile(state.seed, state.grainScale, state.microGrit / 100);
+
+      const imgData = ctx.createImageData(W, H);
+      const data = imgData.data;
+
+      const cx = W * 0.5;
+      const cy = H * 0.5;
+      const hw = W * 0.5;
+      const hh = H * 0.5;
+      const boxW = hw - R;
+      const boxH = hh - R;
+
+      const bezelW = Math.max(2, Math.min(Math.min(hw, hh) - 4, state.bezelWidth));
+      const invBezelW = 1 / bezelW;
+      const sheenContrast = state.bezelSheen / 100;
+      const bevelGradStrength = (state.bevelGradient ?? 100) / 100;
+      const bumpStrength = (state.bumpDepth / 100) * 95;
+      const recessReach = Math.max(0.5, state.innerShadow);
+
+      const metalRgb = hexToRgb(state.bezelColor);
+      const coreRgb = hexToRgb(state.coreColor);
+
+      // Lighting angle in radians + phase shift for perimeter sweep
+      const angleRad = (state.lightAngle * Math.PI) / 180;
+      const lightDirX = Math.sin(angleRad);
+      const lightDirY = -Math.cos(angleRad);
+      const sweepShift = (state.lightAngle + 28) * (Math.PI / 180);
+
+      // Precompute inner cavity directional offset (top-left recessed lip shadow)
+      const invW = 1 / W;
+      const invH = 1 / H;
+
+      let pIdx = 0;
+
+      for (let y = 0; y < H; y++) {
+        const dy = y - cy;
+        const absDy = Math.abs(dy);
+        const qy = absDy - boxH;
+        const signY = dy < 0 ? -1 : 1;
+        const ty = y & TILE_MASK;
+        const tileRow = ty * TILE_SIZE;
+        const vNorm = y * invH; // 0 at top -> 1 at bottom
+
+        // Subtle vertical ambient gradient across the inner plate
+        const plateVertGrad = (0.5 - vNorm) * 6.5;
+
+        for (let x = 0; x < W; x++) {
+          const dx = x - cx;
+          const absDx = Math.abs(dx);
+          const qx = absDx - boxW;
+
+          // Exact Euclidean Signed Distance (SDF) to rounded rectangle outer edge
+          const mx = qx > 0 ? qx : 0;
+          const my = qy > 0 ? qy : 0;
+          const outLen = Math.hypot(mx, my);
+          const inDist = Math.min(qx > qy ? qx : qy, 0);
+          const dist = outLen + inDist - R;
+
+          // 1. Outside the rounded rectangle -> 100% Transparent PNG pixel
+          if (dist >= 0.65) {
+            data[pIdx] = 0;
+            data[pIdx + 1] = 0;
+            data[pIdx + 2] = 0;
+            data[pIdx + 3] = 0;
+            pIdx += 4;
+            continue;
+          }
+
+          // Analytical sub-pixel anti-aliased alpha at the outer boundary
+          const outerAlpha = dist > -0.65 ? smoothstep(0.65, -0.65, dist) : 1.0;
+
+          const tx = x & TILE_MASK;
+          const tIdx = tileRow + tx;
+
+          // Compute outward boundary normal (nx, ny) for perimeter reflections
+          let nx = 0;
+          let ny = 0;
+          const signX = dx < 0 ? -1 : 1;
+          if (qx > 0 && qy > 0) {
+            const invLen = outLen > 1e-5 ? 1 / outLen : 0;
+            nx = mx * invLen * signX;
+            ny = my * invLen * signY;
+          } else if (qx > qy) {
+            nx = signX;
+            ny = 0;
+          } else {
+            nx = 0;
+            ny = signY;
+          }
+
+          // Compute inner core color (used inside the cavity and for anti-aliased inner bezel blend)
+          const depthInsideCavity = -(dist + bezelW);
+
+          if (depthInsideCavity >= -1.0) {
+            // --- INNER PEBBLED MATTE SURFACE ---
+            const sx = cachedSlopeX[tIdx];
+            const sy = cachedSlopeY[tIdx];
+            const hVal = cachedHeight[tIdx];
+
+            // Bump map directional diffuse + micro-specular
+            const bumpLight = (sx * lightDirX + sy * lightDirY) * bumpStrength;
+            // Crevice darkening in deep valleys of the billow noise
+            const crevice = (hVal - 0.52) * (state.bumpDepth * 0.28);
+
+            // Recessed inner shadow cast by the metallic frame
+            const cavityEdgeFactor = Math.exp(-Math.max(0, depthInsideCavity) / recessReach);
+            // Stronger shadow along top & left inner edges, subtle ambient occlusion all around
+            const directionalCast = Math.max(0, -(nx * lightDirX + ny * lightDirY));
+            const innerShadowDarken = cavityEdgeFactor * (22 + directionalCast * 24) * (state.innerShadow > 0 ? 1 : 0);
+
+            // Crisp dark crevice right where core meets the inner metal lip
+            const lipGroove = Math.exp(-Math.max(0, depthInsideCavity) * 1.15) * 28;
+
+            const delta = bumpLight + crevice + plateVertGrad - innerShadowDarken - lipGroove;
+
+            var coreR = coreRgb.r + delta;
+            var coreG = coreRgb.g + delta;
+            var coreB = coreRgb.b + delta * 1.04;
+          }
+
+          if (dist < -bezelW - 0.65) {
+            // Purely inside the inner recessed textured core
+            data[pIdx]     = clampByte(coreR);
+            data[pIdx + 1] = clampByte(coreG);
+            data[pIdx + 2] = clampByte(coreB);
+            data[pIdx + 3] = 255;
+            pIdx += 4;
+            continue;
+          }
+
+          // --- MULTI-STOP METALLIC BEZEL GRADIENT (-bezelW <= dist <= 0) ---
+          // Normalized cross-section coordinate t in [0..1] from outer edge (0) to inner edge (1)
+          const t = Math.max(0, Math.min(1, -dist * invBezelW));
+          const uNorm = x * invW; // 0 at left -> 1 at right
+
+          // Rotate spatial coordinates by sweepShift so user's angle slider smoothly shifts the gradient
+          const cosS = Math.cos(sweepShift);
+          const sinS = Math.sin(sweepShift);
+          const uRot = (uNorm - 0.5) * cosS - (vNorm - 0.5) * sinS + 0.5;
+          const rnx = nx * cosS - ny * sinS;
+          const rny = nx * sinS + ny * cosS;
+
+          // 1. PERIMETER & LONGITUDINAL METALLIC SWEEP (Matches reference image):
+          //    - Top bar: darker gunmetal on left-center (u ~ 0.15..0.42), sweeping smoothly
+          //      into a bright brushed-chrome sheen across the center-right (u ~ 0.52..0.95),
+          //      plus a bright corner catchlight at the far top-left (u < 0.08).
+          const topWeight = Math.max(0, -rny);
+          const bottomWeight = Math.max(0, rny);
+          const sideWeight = Math.abs(rnx); // Rounded vertical ends & corners
+
+          const topRightSweep = smoothstep(0.32, 0.88, uRot);
+          const topLeftCatch = Math.exp(-Math.pow((uRot - 0.03) / 0.07, 2)) * 0.55;
+          const topLeftDarkDip = Math.exp(-Math.pow((uRot - 0.24) / 0.18, 2)) * 0.34;
+          const topBarGradient = 0.36 + 0.54 * topRightSweep + topLeftCatch - topLeftDarkDip;
+
+          //    - Bottom bar: rich gunmetal-to-steel horizontal sweep with bright corner transitions
+          const bottomCenterSheen = Math.exp(-Math.pow((uRot - 0.58) / 0.34, 2)) * 0.32;
+          const bottomCornerGlow = Math.pow(Math.abs(uRot - 0.5) * 2.0, 2.2) * 0.38;
+          const bottomBarGradient = 0.24 + bottomCenterSheen + bottomCornerGlow;
+
+          //    - Left & Right vertical caps + 4 rounded corners:
+          //      High-contrast curved chrome reflection (bright specular at upper & lower curves,
+          //      with a realistic metallic horizon band across the vertical middle).
+          const cornerDiagSpec = Math.pow(Math.max(0, Math.abs(rnx) * 0.72 + Math.abs(rny) * 0.69), 2.4);
+          const rightEndBoost = Math.max(0, rnx) * 0.18;
+          const vertHorizonDip = Math.exp(-Math.pow(vNorm - 0.52, 2) / 0.045) * 0.28;
+          const sideCapGradient = 0.42 + cornerDiagSpec * 0.52 + rightEndBoost - vertHorizonDip;
+
+          // Blend perimeter gradients seamlessly by normal weights
+          const normSum = topWeight + bottomWeight + sideWeight + 1e-5;
+          const perimeterGrad = (
+            topWeight * topBarGradient +
+            bottomWeight * bottomBarGradient +
+            sideWeight * sideCapGradient
+          ) / normSum;
+
+          // 2. CROSS-SECTIONAL (RADIAL OUTER -> INNER) BEVEL GRADIENT:
+          //    Notice in the reference image:
+          //    - A crisp bright silver outer ridge at t ~ 0.14..0.28 (strongest on top & side curves)
+          //    - A smooth sloped metallic gradient across the flat face (t ~ 0.28..0.75) that goes
+          //      from brighter near the outside to darker gunmetal toward the inside on the top bar,
+          //      and reverses on the bottom inner bevel where light catches the inner lip!
+          //    - A secondary inner chamfer highlight at t ~ 0.76..0.88 before the dark inner groove.
+          const outerRidge = Math.exp(-Math.pow((t - 0.19) / 0.11, 2)) *
+                             (0.42 * topWeight + 0.48 * sideWeight + 0.18 * bottomWeight);
+
+          // Radial slope across the main face of the bezel (outer-to-inner gradient)
+          const radialFaceSlope = (0.52 - t) * (0.48 * topWeight + 0.25 * sideWeight - 0.32 * bottomWeight);
+
+          // Inner chamfer catch-light (especially visible on bottom & curved ends)
+          const innerChamfer = Math.exp(-Math.pow((t - 0.81) / 0.08, 2)) *
+                               (0.46 * bottomWeight + 0.36 * sideWeight + 0.10 * topWeight);
+
+          const crossSectionGrad = (outerRidge + radialFaceSlope + innerChamfer) * bevelGradStrength;
+
+          // 3. ANISOTROPIC BRUSHED METAL MICRO-GRAIN (follows the tangent of the frame)
+          const brushNoise = cachedBrush[tIdx] * 0.045;
+
+          // Combine perimeter & cross-section gradients around 0.5 midpoint and apply contrast
+          let metalVal = 0.48 + ((perimeterGrad - 0.48) + crossSectionGrad) * sheenContrast + brushNoise;
+
+          // Outer edge roll-off (t: 0.0 -> 0.09) and deep inner step shadow (t: 0.88 -> 1.0)
+          const outerEdgeSeal = smoothstep(0.0, 0.09, t);
+          const innerLipShadow = 1.0 - smoothstep(0.87, 0.99, t) * 0.82;
+          metalVal = metalVal * (0.35 + 0.65 * outerEdgeSeal) * innerLipShadow;
+
+          // Map through the 5-stop metallic color ramp (charcoal -> gunmetal -> steel -> silver -> chrome)
+          let [mR, mG, mB] = sampleMetallicRamp(metalVal, metalRgb.r, metalRgb.g, metalRgb.b);
+
+          // Blend smoothly between bezel inner edge and recessed core for sub-pixel anti-aliasing
+          const innerBlend = smoothstep(-bezelW + 0.65, -bezelW - 0.65, dist);
+          if (innerBlend > 0) {
+            mR = mR * (1 - innerBlend) + coreR * innerBlend;
+            mG = mG * (1 - innerBlend) + coreG * innerBlend;
+            mB = mB * (1 - innerBlend) + coreB * innerBlend;
+          }
+
+          data[pIdx]     = clampByte(mR);
+          data[pIdx + 1] = clampByte(mG);
+          data[pIdx + 2] = clampByte(mB);
+          data[pIdx + 3] = clampByte(outerAlpha * 255);
+          pIdx += 4;
+        }
+      }
+
+      ctx.putImageData(imgData, 0, 0);
+
+      // Update UI Readouts
+      badgeText.textContent = `${W} × ${H} px`;
+      rulerLengthLabel.textContent = `${W} px`;
+      rulerHeightLabel.textContent = `${H} px`;
+
+      const elapsed = Math.max(1, Math.round(performance.now() - t0));
+      renderTimeLabel.textContent = `Rendered ${W}×${H}px in ${elapsed} ms`;
+    }
+
+    // --- Synchronize UI Controls with State ---
+    function syncControlsFromState() {
+      widthInput.value = state.width;
+      widthSlider.value = state.width;
+      heightInput.value = state.height;
+      heightSlider.value = state.height;
+
+      const maxR = Math.floor(Math.min(state.width, state.height) / 2);
+      radiusSlider.max = maxR;
+      state.radius = Math.min(state.radius, maxR);
+      radiusInput.value = state.radius;
+      radiusSlider.value = state.radius;
+
+      bezelWidthSlider.value = state.bezelWidth;
+      document.getElementById('bezelWidthVal').textContent = `${state.bezelWidth} px`;
+
+      bezelSheenSlider.value = state.bezelSheen;
+      document.getElementById('bezelSheenVal').textContent = `${state.bezelSheen}%`;
+
+      if (bevelGradientSlider) {
+        bevelGradientSlider.value = state.bevelGradient ?? 100;
+        document.getElementById('bevelGradientVal').textContent = `${state.bevelGradient ?? 100}%`;
+      }
+
+      lightAngleSlider.value = state.lightAngle;
+      document.getElementById('lightAngleVal').textContent = `${state.lightAngle}°`;
+
+      bezelColorInput.value = state.bezelColor;
+      document.getElementById('bezelColorHex').textContent = state.bezelColor.toUpperCase();
+
+      innerShadowSlider.value = state.innerShadow;
+      document.getElementById('innerShadowVal').textContent = `${state.innerShadow}px`;
+
+      grainScaleSlider.value = state.grainScale;
+      document.getElementById('grainScaleVal').textContent = `${state.grainScale.toFixed(1)} px`;
+
+      bumpDepthSlider.value = state.bumpDepth;
+      document.getElementById('bumpDepthVal').textContent = `${state.bumpDepth}%`;
+
+      microGritSlider.value = state.microGrit;
+      document.getElementById('microGritVal').textContent = `${state.microGrit}%`;
+
+      coreColorInput.value = state.coreColor;
+      document.getElementById('coreColorHex').textContent = state.coreColor.toUpperCase();
+    }
+
+    // RequestAnimationFrame coalescing for butter-smooth slider dragging
+    let renderPending = false;
+    function scheduleRender() {
+      if (renderPending) return;
+      renderPending = true;
+      requestAnimationFrame(() => {
+        renderPending = false;
+        renderRectangle();
+      });
+    }
+
+    // --- Event Listeners ---
+    function updateDimension(prop, val) {
+      const num = parseInt(val, 10);
+      if (isNaN(num)) return;
+      state[prop] = num;
+      const maxR = Math.floor(Math.min(state.width, state.height) / 2);
+      if (state.radius > maxR) state.radius = maxR;
+      syncControlsFromState();
+      scheduleRender();
+    }
+
+    widthInput.addEventListener('input', (e) => updateDimension('width', e.target.value));
+    widthSlider.addEventListener('input', (e) => updateDimension('width', e.target.value));
+    heightInput.addEventListener('input', (e) => updateDimension('height', e.target.value));
+    heightSlider.addEventListener('input', (e) => updateDimension('height', e.target.value));
+    radiusInput.addEventListener('input', (e) => updateDimension('radius', e.target.value));
+    radiusSlider.addEventListener('input', (e) => updateDimension('radius', e.target.value));
+
+    document.getElementById('pillRadiusBtn').addEventListener('click', () => {
+      state.radius = Math.floor(Math.min(state.width, state.height) / 2);
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    bezelWidthSlider.addEventListener('input', (e) => {
+      state.bezelWidth = parseFloat(e.target.value);
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    bezelSheenSlider.addEventListener('input', (e) => {
+      state.bezelSheen = parseInt(e.target.value, 10);
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    bevelGradientSlider.addEventListener('input', (e) => {
+      state.bevelGradient = parseInt(e.target.value, 10);
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    lightAngleSlider.addEventListener('input', (e) => {
+      state.lightAngle = parseInt(e.target.value, 10);
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    bezelColorInput.addEventListener('input', (e) => {
+      state.bezelColor = e.target.value;
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    innerShadowSlider.addEventListener('input', (e) => {
+      state.innerShadow = parseInt(e.target.value, 10);
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    grainScaleSlider.addEventListener('input', (e) => {
+      state.grainScale = parseFloat(e.target.value);
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    bumpDepthSlider.addEventListener('input', (e) => {
+      state.bumpDepth = parseInt(e.target.value, 10);
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    microGritSlider.addEventListener('input', (e) => {
+      state.microGrit = parseInt(e.target.value, 10);
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    coreColorInput.addEventListener('input', (e) => {
+      state.coreColor = e.target.value;
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    document.getElementById('reseedBtn').addEventListener('click', () => {
+      state.seed = Math.floor(Math.random() * 90000) + 1000;
+      scheduleRender();
+    });
+
+    // Quick Size Presets
+    document.querySelectorAll('.size-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [w, h, r] = btn.dataset.size.split('x').map(Number);
+        state.width = w;
+        state.height = h;
+        state.radius = r;
+        document.querySelectorAll('.size-preset-btn').forEach(b => {
+          b.className = 'size-preset-btn px-2.5 py-1 rounded-lg text-xs font-mono text-slate-300 hover:bg-slate-800 transition';
+        });
+        btn.className = 'size-preset-btn px-2.5 py-1 rounded-lg text-xs font-mono bg-blue-500/20 text-blue-300 border border-blue-500/30 transition';
+        syncControlsFromState();
+        scheduleRender();
+      });
+    });
+
+    // Finish Style Presets
+    const FINISH_PRESETS = {
+      reference: {
+        bezelColor: '#76808a',
+        bezelSheen: 115,
+        bevelGradient: 100,
+        bezelWidth: 11,
+        lightAngle: -28,
+        innerShadow: 10,
+        grainScale: 3.4,
+        bumpDepth: 100,
+        microGrit: 45,
+        coreColor: '#1a1a1b'
+      },
+      silver: {
+        bezelColor: '#9aa4b0',
+        bezelSheen: 145,
+        bevelGradient: 115,
+        bezelWidth: 12,
+        lightAngle: -35,
+        innerShadow: 12,
+        grainScale: 3.0,
+        bumpDepth: 95,
+        microGrit: 35,
+        coreColor: '#17181a'
+      },
+      stealth: {
+        bezelColor: '#484e56',
+        bezelSheen: 110,
+        bevelGradient: 95,
+        bezelWidth: 10,
+        lightAngle: -22,
+        innerShadow: 12,
+        grainScale: 2.6,
+        bumpDepth: 85,
+        microGrit: 60,
+        coreColor: '#121214'
+      },
+      bronze: {
+        bezelColor: '#8c7355',
+        bezelSheen: 125,
+        bevelGradient: 105,
+        bezelWidth: 11.5,
+        lightAngle: -30,
+        innerShadow: 11,
+        grainScale: 3.6,
+        bumpDepth: 105,
+        microGrit: 40,
+        coreColor: '#1c1917'
+      }
+    };
+
+    document.querySelectorAll('.preset-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const preset = FINISH_PRESETS[card.dataset.preset];
+        if (!preset) return;
+        Object.assign(state, preset);
+        document.querySelectorAll('.preset-card').forEach(c => {
+          c.classList.remove('border-blue-500/60');
+          c.classList.add('border-panelBorder');
+        });
+        card.classList.remove('border-panelBorder');
+        card.classList.add('border-blue-500/60');
+        syncControlsFromState();
+        scheduleRender();
+      });
+    });
+
+    // Reset button
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      Object.assign(state, DEFAULT_STATE);
+      syncControlsFromState();
+      scheduleRender();
+    });
+
+    // Backdrop preview switcher (does not affect transparency of exported PNG)
+    document.querySelectorAll('.bg-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.bg;
+        viewportContainer.className = 'flex-1 flex flex-col min-h-[380px] lg:min-h-0 relative transition-colors duration-200 ';
+        if (mode === 'checker-dark') viewportContainer.classList.add('bg-checkerboard-dark');
+        if (mode === 'checker-light') viewportContainer.classList.add('bg-checkerboard-light');
+        if (mode === 'solid-black') viewportContainer.classList.add('bg-black');
+        if (mode === 'solid-white') viewportContainer.classList.add('bg-white');
+
+        document.querySelectorAll('.bg-btn').forEach(b => {
+          b.className = 'bg-btn px-2 py-1 rounded-lg text-xs font-medium text-slate-400 hover:text-white';
+        });
+        btn.className = 'bg-btn px-2 py-1 rounded-lg text-xs font-medium bg-slate-800 text-white border border-slate-600';
+      });
+    });
+
+    // Zoom Fit / 100% Toggle
+    document.getElementById('zoomFitBtn').addEventListener('click', () => {
+      canvas.style.maxWidth = '100%';
+      canvasWrapper.style.transform = 'scale(1)';
+    });
+    document.getElementById('zoom100Btn').addEventListener('click', () => {
+      canvas.style.maxWidth = 'none';
+      canvasWrapper.style.transform = 'scale(1)';
+    });
+
+    // Dimension Rulers Toggle
+    document.getElementById('showRulersToggle').addEventListener('change', (e) => {
+      const show = e.target.checked;
+      rulerTop.style.display = show ? 'flex' : 'none';
+      rulerLeft.style.display = show ? 'flex' : 'none';
+    });
+
+    // --- Export Transparent PNG ---
+    function exportTransparentPNG() {
+      // Ensure latest render is committed
+      renderRectangle();
+
+      const filename = `metallic-rectangle-${state.width}x${state.height}.png`;
+      const toast = document.getElementById('toastMessage');
+
+      if (canvas.toBlob) {
+        canvas.toBlob((blob) => {
+          if (!blob) return;
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.download = filename;
+          link.href = url;
+          document.body.appendChild(link);
+          link.click();
+          document.body.removeChild(link);
+          setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+          toast.textContent = `Exported ${filename} (Transparent PNG)`;
+          toast.classList.remove('hidden');
+          setTimeout(() => toast.classList.add('hidden'), 3500);
+        }, 'image/png');
+      } else {
+        const dataUrl = canvas.toDataURL('image/png');
+        const link = document.createElement('a');
+        link.download = filename;
+        link.href = dataUrl;
+        link.click();
+      }
+    }
+
+    document.getElementById('exportPngBtn').addEventListener('click', exportTransparentPNG);
+    document.getElementById('exportPngBottomBtn').addEventListener('click', exportTransparentPNG);
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      syncControlsFromState();
+      renderRectangle();
+    });
+  </script>
+</body>
+</html>

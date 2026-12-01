@@ -1,0 +1,3396 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FreeTransform Studio — Image Stretch & Transform Tool</title>
+  <!-- Load Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Load Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            studio: {
+              bg: '#0c0e13',
+              canvas: '#080a0e',
+              panel: '#14171f',
+              surface: '#1c202b',
+              hover: '#252b39',
+              border: '#262c3a',
+              accent: '#3b82f6',
+              accentHover: '#2563eb',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Minimal custom styles for range inputs, scrollbars, and canvas touch behavior */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overscroll-behavior: none;
+    }
+
+    #editorCanvas {
+      touch-action: none;
+      display: block;
+    }
+
+    /* Custom sleek studio range slider */
+    input[type='range'].studio-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 5px;
+      border-radius: 9999px;
+      background: #262c3a;
+      outline: none;
+    }
+    input[type='range'].studio-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #3b82f6;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+      transition: transform 0.12s ease;
+    }
+    input[type='range'].studio-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type='range'].studio-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #3b82f6;
+      border: 2px solid #ffffff;
+      cursor: pointer;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Hide spin buttons on number inputs for cleaner Photoshop-style boxes */
+    input[type='number']::-webkit-inner-spin-button,
+    input[type='number']::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type='number'] {
+      -moz-appearance: textfield;
+    }
+
+    /* Subtle dark scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2b3242;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3b4459;
+    }
+
+    /* Checkerboard preview background for export modal */
+    .checker-bg {
+      background-color: #1e222d;
+      background-image:
+        linear-gradient(45deg, #2a3040 25%, transparent 25%),
+        linear-gradient(-45deg, #2a3040 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #2a3040 75%),
+        linear-gradient(-45deg, transparent 75%, #2a3040 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] w-screen overflow-hidden bg-studio-bg text-slate-100 select-none flex flex-col">
+  <!-- Hidden File Input for Image Import -->
+  <input id="fileInput" type="file" accept="image/*" class="hidden" />
+
+  <!-- ================= TOP STUDIO HEADER / OPTIONS BAR ================= -->
+  <header class="h-14 shrink-0 bg-studio-panel border-b border-studio-border px-3 sm:px-4 flex items-center justify-between gap-2 z-30">
+    <!-- Brand & Import -->
+    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
+          <!-- Free Transform Bounding Box Logo Icon -->
+          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="5" y="5" width="14" height="14" rx="1" stroke-dasharray="2 2" />
+            <rect x="2.5" y="2.5" width="4" height="4" rx="0.8" fill="currentColor" />
+            <rect x="17.5" y="2.5" width="4" height="4" rx="0.8" fill="currentColor" />
+            <rect x="2.5" y="17.5" width="4" height="4" rx="0.8" fill="currentColor" />
+            <rect x="17.5" y="17.5" width="4" height="4" rx="0.8" fill="currentColor" />
+          </svg>
+        </div>
+        <div class="hidden sm:block leading-tight">
+          <h1 class="text-sm font-semibold tracking-tight text-white">FreeTransform</h1>
+          <p class="text-[10px] text-slate-400 font-medium">Image Stretch Studio</p>
+        </div>
+      </div>
+
+      <div class="h-5 w-px bg-studio-border hidden sm:block"></div>
+
+      <!-- Import Button -->
+      <button id="btnImportTop" type="button" title="Import Image (PNG, JPG, WebP, SVG)" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-xs font-medium text-slate-200 transition active:scale-95">
+        <svg class="w-4 h-4 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+        <span>Import</span>
+      </button>
+
+      <!-- Undo / Redo Controls -->
+      <div class="flex items-center bg-studio-surface rounded-lg border border-studio-border p-0.5">
+        <button id="btnUndo" type="button" disabled title="Undo (Ctrl+Z)" class="p-1.5 rounded-md text-slate-300 hover:bg-studio-hover hover:text-white disabled:opacity-35 disabled:pointer-events-none transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7v6h6" />
+            <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+          </svg>
+        </button>
+        <button id="btnRedo" type="button" disabled title="Redo (Ctrl+Shift+Z)" class="p-1.5 rounded-md text-slate-300 hover:bg-studio-hover hover:text-white disabled:opacity-35 disabled:pointer-events-none transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 7v6h-6" />
+            <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Quick Crop Mode Toggle Button (Header) -->
+      <button id="btnTopCrop" type="button" disabled title="Crop Mode (C)" class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-xs font-medium text-slate-200 disabled:opacity-35 disabled:pointer-events-none transition active:scale-95">
+        <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+          <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+        </svg>
+        <span class="hidden sm:inline">Crop</span>
+      </button>
+    </div>
+
+    <!-- Center Quick Transform Readout (Desktop) -->
+    <div id="topQuickBar" class="hidden lg:flex items-center gap-2 bg-studio-bg/80 border border-studio-border rounded-xl px-3 py-1 opacity-40 pointer-events-none transition-opacity">
+      <div class="flex items-center gap-1.5">
+        <span class="text-[11px] font-semibold text-slate-400">W</span>
+        <input id="topInputW" type="number" min="4" max="8192" class="w-16 bg-studio-surface border border-studio-border focus:border-blue-500 rounded-md px-1.5 py-0.5 text-xs text-right font-mono text-white outline-none" />
+        <span class="text-[10px] text-slate-500">px</span>
+      </div>
+
+      <!-- Aspect Lock Toggle -->
+      <button id="btnTopLock" type="button" title="Toggle Aspect Ratio Lock (Hold Shift while dragging)" class="p-1.5 rounded-lg border border-transparent text-slate-400 hover:text-white hover:bg-studio-hover transition">
+        <svg id="iconTopLockOpen" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+          <line x1="2" y1="2" x2="22" y2="22" stroke="#ef4444" stroke-width="2" />
+        </svg>
+        <svg id="iconTopLockClosed" class="w-3.5 h-3.5 hidden text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+        </svg>
+      </button>
+
+      <div class="flex items-center gap-1.5">
+        <span class="text-[11px] font-semibold text-slate-400">H</span>
+        <input id="topInputH" type="number" min="4" max="8192" class="w-16 bg-studio-surface border border-studio-border focus:border-blue-500 rounded-md px-1.5 py-0.5 text-xs text-right font-mono text-white outline-none" />
+        <span class="text-[10px] text-slate-500">px</span>
+      </div>
+
+      <div class="h-4 w-px bg-studio-border mx-1"></div>
+
+      <div class="flex items-center gap-1.5">
+        <span class="text-[11px] font-semibold text-slate-400">∠</span>
+        <input id="topInputRot" type="number" min="-180" max="180" class="w-12 bg-studio-surface border border-studio-border focus:border-blue-500 rounded-md px-1.5 py-0.5 text-xs text-right font-mono text-white outline-none" />
+        <span class="text-[10px] text-slate-500">°</span>
+      </div>
+    </div>
+
+    <!-- Right Controls: Zoom, Inspector Toggle (Mobile), Export -->
+    <div class="flex items-center gap-2">
+      <!-- Zoom Bar -->
+      <div class="hidden md:flex items-center bg-studio-surface rounded-lg border border-studio-border p-0.5">
+        <button id="btnZoomOut" type="button" title="Zoom Out (-)" class="p-1.5 rounded-md text-slate-300 hover:bg-studio-hover hover:text-white transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        </button>
+        <button id="btnZoomFit" type="button" title="Fit Image to Screen (Ctrl+0)" class="px-2 py-1 text-[11px] font-mono text-slate-200 hover:bg-studio-hover rounded-md min-w-[52px] text-center transition">
+          100%
+        </button>
+        <button id="btnZoomIn" type="button" title="Zoom In (+)" class="p-1.5 rounded-md text-slate-300 hover:bg-studio-hover hover:text-white transition">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+        </button>
+      </div>
+
+      <!-- Mobile Properties Drawer Toggle -->
+      <button id="btnToggleInspector" type="button" title="Transform Properties" class="lg:hidden p-2 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-200 transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="21" x2="4" y2="14" /><line x1="4" y1="10" x2="4" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="12" /><line x1="12" y1="8" x2="12" y2="3" />
+          <line x1="20" y1="21" x2="20" y2="16" /><line x1="20" y1="12" x2="20" y2="3" />
+          <line x1="1" y1="14" x2="7" y2="14" /><line x1="9" y1="8" x2="15" y2="8" /><line x1="17" y1="16" x2="23" y2="16" />
+        </svg>
+      </button>
+
+      <!-- Export Button -->
+      <button id="btnExportOpen" type="button" disabled title="Export Transformed Image (Ctrl+E)" class="flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-40 disabled:pointer-events-none text-white text-xs font-semibold shadow-md shadow-blue-600/25 transition active:scale-95">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        <span>Export</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= MAIN WORKSPACE ================= -->
+  <div class="flex-1 flex relative overflow-hidden">
+    <!-- LEFT PHOTOSHOP-STYLE TOOL RAIL (Desktop / Tablet) -->
+    <aside class="hidden md:flex w-12 shrink-0 bg-studio-panel border-r border-studio-border flex-col items-center py-3 gap-1.5 z-20">
+      <!-- Transform Tool -->
+      <button id="toolTransform" type="button" title="Free Transform Tool (V)" class="tool-btn w-9 h-9 rounded-lg flex items-center justify-center bg-blue-600/20 text-blue-400 border border-blue-500/40 transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z" />
+          <path d="M13 13l6 6" />
+        </svg>
+      </button>
+
+      <!-- Pan / Hand Tool -->
+      <button id="toolPan" type="button" title="Pan Canvas Tool (H or hold Space)" class="tool-btn w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-studio-hover border border-transparent transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" />
+          <path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" />
+          <path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" />
+          <path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+        </svg>
+      </button>
+
+      <!-- Crop Tool -->
+      <button id="toolCrop" type="button" disabled title="Crop Tool (C)" class="tool-btn w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-studio-hover border border-transparent disabled:opacity-30 disabled:pointer-events-none transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+          <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+        </svg>
+      </button>
+
+      <div class="w-6 h-px bg-studio-border my-1"></div>
+
+      <!-- Flip Horizontal -->
+      <button id="railFlipH" type="button" disabled title="Flip Horizontal" class="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-studio-hover disabled:opacity-30 disabled:pointer-events-none transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3" />
+          <path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3" />
+          <path d="M12 20v2M12 14v2M12 8v2M12 2v2" />
+        </svg>
+      </button>
+
+      <!-- Flip Vertical -->
+      <button id="railFlipV" type="button" disabled title="Flip Vertical" class="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-studio-hover disabled:opacity-30 disabled:pointer-events-none transition">
+        <svg class="w-4 h-4 rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3" />
+          <path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3" />
+          <path d="M12 20v2M12 14v2M12 8v2M12 2v2" />
+        </svg>
+      </button>
+
+      <!-- Rotate 90 CW -->
+      <button id="railRotate90" type="button" disabled title="Rotate 90° Clockwise" class="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-studio-hover disabled:opacity-30 disabled:pointer-events-none transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+          <path d="M21 3v5h-5" />
+        </svg>
+      </button>
+
+      <div class="w-6 h-px bg-studio-border my-1"></div>
+
+      <!-- Compare Original (Hold to Preview Original) -->
+      <button id="railCompare" type="button" disabled title="Hold to Peek Original Aspect Ratio" class="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-studio-hover disabled:opacity-30 disabled:pointer-events-none transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      </button>
+
+      <!-- Fit Screen -->
+      <button id="railFit" type="button" disabled title="Center & Fit View (Ctrl+0)" class="w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-studio-hover disabled:opacity-30 disabled:pointer-events-none transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+          <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+          <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+          <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+        </svg>
+      </button>
+
+      <!-- Reset Transform -->
+      <button id="railReset" type="button" disabled title="Reset Transform to Original (R)" class="mt-auto w-9 h-9 rounded-lg flex items-center justify-center text-slate-400 hover:text-amber-400 hover:bg-amber-500/10 disabled:opacity-30 disabled:pointer-events-none transition">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+        </svg>
+      </button>
+    </aside>
+
+    <!-- CENTER INTERACTIVE CANVAS STAGE -->
+    <main id="canvasContainer" class="flex-1 relative overflow-hidden bg-studio-canvas">
+      <canvas id="editorCanvas" class="w-full h-full"></canvas>
+
+      <!-- EMPTY / WELCOME STATE OVERLAY -->
+      <div id="emptyState" class="absolute inset-0 flex items-center justify-center p-4 z-10">
+        <div class="w-full max-w-md bg-studio-panel/90 backdrop-blur-xl border border-studio-border rounded-2xl p-6 sm:p-8 text-center shadow-2xl">
+          <div class="w-16 h-16 mx-auto mb-5 rounded-2xl bg-gradient-to-br from-blue-500/20 to-indigo-500/20 border border-blue-500/30 flex items-center justify-center">
+            <svg class="w-8 h-8 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <polyline points="21 15 16 10 5 21" />
+            </svg>
+          </div>
+          <h2 class="text-xl font-bold text-white tracking-tight">Drop any image to transform</h2>
+          <p class="text-sm text-slate-400 mt-2 leading-relaxed">
+            Freely stretch, squish, resize, and reshape width &amp; height with Photoshop-style handles.
+          </p>
+
+          <div class="mt-6 flex flex-col sm:flex-row gap-2.5 justify-center">
+            <button id="btnEmptyUpload" type="button" class="flex-1 flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold shadow-lg shadow-blue-600/25 transition active:scale-95">
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span>Choose Image</span>
+            </button>
+            <button id="btnLoadSample" type="button" class="flex-1 flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-studio-surface hover:bg-studio-hover border border-studio-border text-slate-200 text-sm font-medium transition active:scale-95">
+              <svg class="w-4 h-4 text-indigo-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+              <span>Try Sample</span>
+            </button>
+          </div>
+
+          <div class="mt-5 pt-4 border-t border-studio-border/80 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
+            <span>PNG, JPG, WebP, SVG, GIF</span>
+            <span>•</span>
+            <span>Paste via <kbd class="px-1.5 py-0.5 rounded bg-studio-surface text-slate-300 font-mono text-[10px]">Ctrl+V</kbd></span>
+            <span>•</span>
+            <span>100% Local</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- DRAG-AND-DROP OVERLAY -->
+      <div id="dropOverlay" class="hidden absolute inset-3 rounded-2xl border-2 border-dashed border-blue-500 bg-blue-950/50 backdrop-blur-sm z-40 flex flex-col items-center justify-center pointer-events-none">
+        <div class="w-14 h-14 rounded-2xl bg-blue-500/20 flex items-center justify-center mb-3">
+          <svg class="w-7 h-7 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+        </div>
+        <p class="text-base font-semibold text-white">Drop image to open in studio</p>
+        <p class="text-xs text-blue-200/80 mt-1">Replaces current canvas image</p>
+      </div>
+
+      <!-- BOTTOM-LEFT HINT / STATUS PILL (Desktop) -->
+      <div id="statusPill" class="hidden sm:flex items-center gap-2.5 absolute bottom-3 left-3 px-3 py-1.5 rounded-xl bg-studio-panel/85 backdrop-blur-md border border-studio-border text-[11px] text-slate-400 pointer-events-none z-10 opacity-0 transition-opacity">
+        <span id="statusDims" class="font-mono text-slate-200 font-medium">0 × 0 px</span>
+        <span class="text-studio-border">|</span>
+        <span id="statusHintPrimary">Drag edges to stretch</span>
+        <span class="hidden xl:inline text-studio-border">•</span>
+        <span id="statusHintExtra" class="hidden xl:inline"><kbd class="text-slate-300 font-mono">Shift</kbd> lock ratio • <kbd class="text-slate-300 font-mono">Alt</kbd> center • <kbd class="text-slate-300 font-mono">C</kbd> crop • <kbd class="text-slate-300 font-mono">Space</kbd> pan</span>
+      </div>
+
+      <!-- FLOATING CROP MODE ACTION BAR -->
+      <div id="cropActionBar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 max-w-[calc(100%-1.5rem)] flex flex-wrap items-center justify-center gap-2 px-3 py-2 rounded-2xl bg-studio-panel/95 backdrop-blur-xl border border-emerald-500/40 shadow-2xl z-20">
+        <div class="flex items-center gap-1.5 pr-1">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-xs font-semibold text-white">Crop</span>
+          <span id="cropBarDims" class="text-[11px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 px-1.5 py-0.5 rounded-md">0 × 0 px</span>
+        </div>
+
+        <!-- Quick Aspect Ratio Pills (Desktop/Tablet) -->
+        <div class="hidden sm:flex items-center gap-1 bg-studio-bg/90 border border-studio-border rounded-xl p-0.5">
+          <button data-crop-ratio="free" type="button" class="crop-ratio-btn px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-600 text-white transition">Free</button>
+          <button data-crop-ratio="1:1" type="button" class="crop-ratio-btn px-2 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition">1:1</button>
+          <button data-crop-ratio="4:3" type="button" class="crop-ratio-btn px-2 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition">4:3</button>
+          <button data-crop-ratio="16:9" type="button" class="crop-ratio-btn px-2 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition">16:9</button>
+          <button data-crop-ratio="9:16" type="button" class="crop-ratio-btn px-2 py-1 rounded-lg text-[11px] font-medium text-slate-400 hover:text-white transition">9:16</button>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button id="btnCropResetBox" type="button" title="Reset Crop Selection" class="px-2.5 py-1.5 rounded-xl bg-studio-surface hover:bg-studio-hover border border-studio-border text-xs font-medium text-slate-300 transition active:scale-95">
+            Reset
+          </button>
+          <button id="btnCropCancel" type="button" title="Cancel Crop (Esc)" class="px-2.5 py-1.5 rounded-xl bg-studio-surface hover:bg-studio-hover border border-studio-border text-xs font-medium text-slate-200 transition active:scale-95">
+            Cancel
+          </button>
+          <button id="btnCropApply" type="button" title="Apply Crop (Enter)" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-md shadow-emerald-600/25 transition active:scale-95">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+            <span>Apply</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- COMPARE MODE BADGE -->
+      <div id="compareBadge" class="hidden absolute top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-amber-500/90 text-slate-950 text-xs font-bold shadow-lg pointer-events-none z-20">
+        Viewing Original (Untransformed)
+      </div>
+
+      <!-- MOBILE FLOATING QUICK BAR -->
+      <div id="mobileQuickBar" class="hidden md:hidden absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-studio-panel/95 backdrop-blur-md border border-studio-border shadow-xl z-20">
+        <button id="mobBtnCrop" type="button" title="Crop Mode" class="p-2 rounded-xl text-emerald-400 hover:bg-studio-hover transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+            <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+          </svg>
+        </button>
+        <button id="mobBtnLock" type="button" title="Toggle Aspect Ratio Lock" class="p-2 rounded-xl text-slate-300 hover:bg-studio-hover transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+            <path d="M7 11V7a5 5 0 0 1 9.9-1" />
+          </svg>
+        </button>
+        <button id="mobBtnFit" type="button" title="Fit to Screen" class="p-2 rounded-xl text-slate-300 hover:bg-studio-hover transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+            <path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+          </svg>
+        </button>
+        <span id="mobDimsLabel" class="px-2 text-[11px] font-mono text-slate-200 whitespace-nowrap">0 × 0</span>
+        <button id="mobBtnReset" type="button" title="Reset Transform" class="p-2 rounded-xl text-amber-400 hover:bg-amber-500/10 transition">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" />
+          </svg>
+        </button>
+      </div>
+    </main>
+
+    <!-- MOBILE BACKDROP FOR INSPECTOR DRAWER -->
+    <div id="inspectorBackdrop" class="hidden fixed inset-0 bg-black/60 backdrop-blur-[2px] z-30 lg:hidden"></div>
+
+    <!-- ================= RIGHT PROPERTIES INSPECTOR PANEL ================= -->
+    <aside id="inspectorPanel" class="fixed lg:static inset-y-0 right-0 w-72 sm:w-80 lg:w-72 shrink-0 bg-studio-panel border-l border-studio-border flex flex-col z-40 transform translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+      <!-- Inspector Header -->
+      <div class="h-11 shrink-0 px-4 border-b border-studio-border flex items-center justify-between">
+        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Transform Inspector</span>
+        <button id="btnCloseInspector" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-studio-hover">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+
+      <!-- Inspector Body -->
+      <div id="inspectorBody" class="flex-1 overflow-y-auto p-4 space-y-5 opacity-45 pointer-events-none transition-opacity">
+        <!-- File Info Card -->
+        <div class="bg-studio-bg/70 border border-studio-border rounded-xl p-3">
+          <div class="flex items-center justify-between gap-2">
+            <span id="infoFileName" class="text-xs font-semibold text-white truncate">No image loaded</span>
+            <span id="infoStretchBadge" class="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-400">100%</span>
+          </div>
+          <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
+            <span>Original</span>
+            <span id="infoOrigDims" class="font-mono text-slate-300">— × — px</span>
+          </div>
+        </div>
+
+        <!-- CROP MODE INSPECTOR SECTION (Shown while in Crop Mode) -->
+        <section id="cropInspectorSection" class="hidden space-y-3 bg-emerald-950/25 border border-emerald-500/30 rounded-xl p-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-[11px] font-semibold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M18 22V8a2 2 0 0 0-2-2H2" />
+              </svg>
+              <span>Crop Selection</span>
+            </h3>
+            <button id="btnInspectorCropReset" type="button" class="text-[11px] text-emerald-400 hover:text-emerald-300 font-medium">Full Box</button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="bg-studio-bg border border-studio-border focus-within:border-emerald-500 rounded-xl px-2.5 py-1.5 transition">
+              <label for="inputCropW" class="block text-[10px] font-semibold text-slate-400">CROP W</label>
+              <div class="flex items-baseline gap-1">
+                <input id="inputCropW" type="number" min="4" max="8192" class="w-full bg-transparent text-sm font-mono font-semibold text-white outline-none" />
+                <span class="text-[10px] text-slate-500">px</span>
+              </div>
+            </div>
+            <div class="bg-studio-bg border border-studio-border focus-within:border-emerald-500 rounded-xl px-2.5 py-1.5 transition">
+              <label for="inputCropH" class="block text-[10px] font-semibold text-slate-400">CROP H</label>
+              <div class="flex items-baseline gap-1">
+                <input id="inputCropH" type="number" min="4" max="8192" class="w-full bg-transparent text-sm font-mono font-semibold text-white outline-none" />
+                <span class="text-[10px] text-slate-500">px</span>
+              </div>
+            </div>
+            <div class="bg-studio-bg border border-studio-border focus-within:border-emerald-500 rounded-xl px-2.5 py-1.5 transition">
+              <label for="inputCropX" class="block text-[10px] font-semibold text-slate-400">OFFSET X</label>
+              <div class="flex items-baseline gap-1">
+                <input id="inputCropX" type="number" min="0" max="8192" class="w-full bg-transparent text-xs font-mono font-medium text-slate-200 outline-none" />
+                <span class="text-[10px] text-slate-500">px</span>
+              </div>
+            </div>
+            <div class="bg-studio-bg border border-studio-border focus-within:border-emerald-500 rounded-xl px-2.5 py-1.5 transition">
+              <label for="inputCropY" class="block text-[10px] font-semibold text-slate-400">OFFSET Y</label>
+              <div class="flex items-baseline gap-1">
+                <input id="inputCropY" type="number" min="0" max="8192" class="w-full bg-transparent text-xs font-mono font-medium text-slate-200 outline-none" />
+                <span class="text-[10px] text-slate-500">px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Crop Aspect Ratios -->
+          <div class="space-y-1.5">
+            <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Crop Aspect Ratio</span>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button data-crop-ratio="free" type="button" class="crop-ratio-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-emerald-600 text-white transition">Free</button>
+              <button data-crop-ratio="1:1" type="button" class="crop-ratio-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-studio-surface text-slate-300 hover:bg-studio-hover transition">1:1</button>
+              <button data-crop-ratio="4:3" type="button" class="crop-ratio-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-studio-surface text-slate-300 hover:bg-studio-hover transition">4:3</button>
+              <button data-crop-ratio="3:2" type="button" class="crop-ratio-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-studio-surface text-slate-300 hover:bg-studio-hover transition">3:2</button>
+              <button data-crop-ratio="16:9" type="button" class="crop-ratio-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-studio-surface text-slate-300 hover:bg-studio-hover transition">16:9</button>
+              <button data-crop-ratio="9:16" type="button" class="crop-ratio-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-studio-surface text-slate-300 hover:bg-studio-hover transition">9:16</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button id="btnInspectorCropCancel" type="button" class="py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-xs font-medium text-slate-200 transition active:scale-95">
+              Cancel
+            </button>
+            <button id="btnInspectorCropApply" type="button" class="py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white shadow-md shadow-emerald-600/20 transition active:scale-95">
+              Apply Crop
+            </button>
+          </div>
+        </section>
+
+        <!-- TRANSFORM CONTROLS WRAPPER (Dimmed while cropping) -->
+        <div id="transformControlsWrap" class="space-y-5 transition-opacity">
+        <!-- Quick Enter Crop Mode Button -->
+        <button id="btnInspectorEnterCrop" type="button" class="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/35 text-xs font-semibold text-emerald-300 transition active:scale-95">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2v14a2 2 0 0 0 2 2h14" /><path d="M18 22V8a2 2 0 0 0-2-2H2" />
+          </svg>
+          <span>Crop Image (C)</span>
+        </button>
+
+        <!-- DIMENSIONS (WIDTH & HEIGHT) -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Dimensions (px)</h3>
+            <button id="btnInspectorLock" type="button" class="flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md border border-studio-border bg-studio-surface hover:bg-studio-hover text-slate-300 transition">
+              <span id="lockStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              <span id="lockStatusText">Free Stretch</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <!-- Width Input -->
+            <div class="bg-studio-bg border border-studio-border focus-within:border-blue-500 rounded-xl px-2.5 py-2 transition">
+              <label for="inputWidthPx" class="block text-[10px] font-semibold text-slate-400 mb-0.5">WIDTH</label>
+              <div class="flex items-baseline gap-1">
+                <input id="inputWidthPx" type="number" min="4" max="8192" class="w-full bg-transparent text-sm font-mono font-semibold text-white outline-none" />
+                <span class="text-[10px] text-slate-500">px</span>
+              </div>
+            </div>
+
+            <!-- Height Input -->
+            <div class="bg-studio-bg border border-studio-border focus-within:border-blue-500 rounded-xl px-2.5 py-2 transition">
+              <label for="inputHeightPx" class="block text-[10px] font-semibold text-slate-400 mb-0.5">HEIGHT</label>
+              <div class="flex items-baseline gap-1">
+                <input id="inputHeightPx" type="number" min="4" max="8192" class="w-full bg-transparent text-sm font-mono font-semibold text-white outline-none" />
+                <span class="text-[10px] text-slate-500">px</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Interactive Stretch / Squish Sliders -->
+          <div class="space-y-3 pt-1">
+            <!-- Width % Slider -->
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="text-slate-300 font-medium">Width Scale</span>
+                <div class="flex items-center gap-1">
+                  <input id="inputWidthPct" type="number" min="1" max="1000" class="w-12 bg-studio-bg border border-studio-border focus:border-blue-500 rounded px-1 py-0.5 text-[11px] font-mono text-right text-white outline-none" />
+                  <span class="text-[11px] text-slate-400">%</span>
+                </div>
+              </div>
+              <input id="sliderWidthPct" type="range" min="10" max="300" value="100" class="studio-slider w-full" />
+            </div>
+
+            <!-- Height % Slider -->
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="text-slate-300 font-medium">Height Scale</span>
+                <div class="flex items-center gap-1">
+                  <input id="inputHeightPct" type="number" min="1" max="1000" class="w-12 bg-studio-bg border border-studio-border focus:border-blue-500 rounded px-1 py-0.5 text-[11px] font-mono text-right text-white outline-none" />
+                  <span class="text-[11px] text-slate-400">%</span>
+                </div>
+              </div>
+              <input id="sliderHeightPct" type="range" min="10" max="300" value="100" class="studio-slider w-full" />
+            </div>
+          </div>
+        </section>
+
+        <hr class="border-studio-border" />
+
+        <!-- QUICK STRETCH / ASPECT PRESETS -->
+        <section class="space-y-2.5">
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Stretch to Ratio</h3>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button data-preset="original" type="button" class="preset-btn px-2 py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-[11px] font-medium text-slate-200 transition active:scale-95">Original</button>
+            <button data-preset="1:1" type="button" class="preset-btn px-2 py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-[11px] font-medium text-slate-200 transition active:scale-95">1:1 Sq</button>
+            <button data-preset="16:9" type="button" class="preset-btn px-2 py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-[11px] font-medium text-slate-200 transition active:scale-95">16:9</button>
+            <button data-preset="9:16" type="button" class="preset-btn px-2 py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-[11px] font-medium text-slate-200 transition active:scale-95">9:16</button>
+            <button data-preset="2:1" type="button" class="preset-btn px-2 py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-[11px] font-medium text-slate-200 transition active:scale-95">2:1 Wide</button>
+            <button data-preset="1:2" type="button" class="preset-btn px-2 py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-[11px] font-medium text-slate-200 transition active:scale-95">1:2 Tall</button>
+          </div>
+        </section>
+
+        <hr class="border-studio-border" />
+
+        <!-- ROTATION & ORIENTATION -->
+        <section class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Rotation &amp; Flip</h3>
+            <button id="btnResetRot" type="button" class="text-[11px] text-blue-400 hover:text-blue-300 font-medium">0°</button>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <span class="text-slate-300 font-medium">Angle</span>
+              <div class="flex items-center gap-1">
+                <input id="inputRotation" type="number" min="-180" max="180" value="0" class="w-12 bg-studio-bg border border-studio-border focus:border-blue-500 rounded px-1 py-0.5 text-[11px] font-mono text-right text-white outline-none" />
+                <span class="text-[11px] text-slate-400">°</span>
+              </div>
+            </div>
+            <input id="sliderRotation" type="range" min="-180" max="180" value="0" class="studio-slider w-full" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnFlipH" type="button" class="flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-xs font-medium text-slate-200 transition active:scale-95">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3" /><path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3" /><path d="M12 20v2M12 14v2M12 8v2M12 2v2" /></svg>
+              <span>Flip H</span>
+            </button>
+            <button id="btnFlipV" type="button" class="flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-studio-surface hover:bg-studio-hover border border-studio-border text-xs font-medium text-slate-200 transition active:scale-95">
+              <svg class="w-3.5 h-3.5 rotate-90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v14c0 1.1.9 2 2 2h3" /><path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3" /><path d="M12 20v2M12 14v2M12 8v2M12 2v2" /></svg>
+              <span>Flip V</span>
+            </button>
+          </div>
+        </section>
+        </div>
+
+        <hr class="border-studio-border" />
+
+        <!-- RENDERING & CANVAS DISPLAY -->
+        <section class="space-y-3">
+          <h3 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Display &amp; Quality</h3>
+
+          <!-- Interpolation Toggle -->
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-slate-300">Interpolation</span>
+            <div class="flex bg-studio-bg p-0.5 rounded-lg border border-studio-border text-[11px]">
+              <button id="btnSmoothOn" type="button" class="px-2 py-1 rounded-md bg-blue-600 text-white font-medium transition">Smooth</button>
+              <button id="btnSmoothOff" type="button" class="px-2 py-1 rounded-md text-slate-400 hover:text-white font-medium transition">Crisp</button>
+            </div>
+          </div>
+
+          <!-- Backdrop Selector -->
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-slate-300">Backdrop</span>
+            <div class="flex bg-studio-bg p-0.5 rounded-lg border border-studio-border text-[11px]">
+              <button data-bg="checker" type="button" class="bg-mode-btn px-2 py-1 rounded-md bg-studio-surface text-white font-medium transition">Grid</button>
+              <button data-bg="dark" type="button" class="bg-mode-btn px-2 py-1 rounded-md text-slate-400 hover:text-white font-medium transition">Dark</button>
+              <button data-bg="light" type="button" class="bg-mode-btn px-2 py-1 rounded-md text-slate-400 hover:text-white font-medium transition">Light</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Inspector Footer Actions -->
+      <div class="p-3 border-t border-studio-border bg-studio-panel flex gap-2">
+        <button id="btnInspectorReset" type="button" disabled class="flex-1 py-2 rounded-xl bg-studio-surface hover:bg-studio-hover border border-studio-border text-xs font-medium text-slate-300 disabled:opacity-35 disabled:pointer-events-none transition active:scale-95">
+          Reset All
+        </button>
+        <button id="btnInspectorExport" type="button" disabled class="flex-1 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white disabled:opacity-35 disabled:pointer-events-none shadow-md shadow-blue-600/20 transition active:scale-95">
+          Export Image
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ================= EXPORT MODAL ================= -->
+  <div id="exportModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div id="exportModalBackdrop" class="absolute inset-0 bg-black/75 backdrop-blur-sm"></div>
+    <div class="relative w-full max-w-lg bg-studio-panel border border-studio-border rounded-2xl shadow-2xl overflow-hidden animate-in">
+      <!-- Modal Header -->
+      <div class="px-5 py-4 border-b border-studio-border flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">Export Transformed Image</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Exact stretched dimensions &amp; format settings</p>
+        </div>
+        <button id="btnExportClose" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-studio-hover transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+        </button>
+      </div>
+
+      <!-- Modal Content -->
+      <div class="p-5 space-y-4">
+        <!-- Live Preview Thumbnail -->
+        <div class="checker-bg rounded-xl border border-studio-border h-44 flex items-center justify-center p-3 overflow-hidden relative">
+          <canvas id="exportPreviewCanvas" class="max-w-full max-h-full rounded shadow-lg object-contain"></canvas>
+          <span id="exportDimBadge" class="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-black/75 text-[11px] font-mono text-white border border-white/10">
+            0 × 0 px
+          </span>
+        </div>
+
+        <!-- Filename Input -->
+        <div>
+          <label for="exportFileName" class="block text-xs font-medium text-slate-300 mb-1.5">File Name</label>
+          <div class="flex items-center bg-studio-bg border border-studio-border focus-within:border-blue-500 rounded-xl overflow-hidden">
+            <input id="exportFileName" type="text" value="transformed-image" class="flex-1 bg-transparent px-3 py-2 text-sm text-white outline-none" />
+            <span id="exportExtLabel" class="px-3 py-2 bg-studio-surface text-xs font-mono text-slate-400 border-l border-studio-border">.png</span>
+          </div>
+        </div>
+
+        <!-- Format Selector -->
+        <div>
+          <label class="block text-xs font-medium text-slate-300 mb-1.5">Format</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button data-format="image/png" type="button" class="format-btn py-2 rounded-xl border text-xs font-semibold transition bg-blue-600/20 border-blue-500 text-blue-300">
+              PNG <span class="block text-[10px] font-normal opacity-75">Lossless / Alpha</span>
+            </button>
+            <button data-format="image/jpeg" type="button" class="format-btn py-2 rounded-xl border text-xs font-semibold transition bg-studio-surface border-studio-border text-slate-300 hover:bg-studio-hover">
+              JPEG <span class="block text-[10px] font-normal opacity-75">Smaller Size</span>
+            </button>
+            <button data-format="image/webp" type="button" class="format-btn py-2 rounded-xl border text-xs font-semibold transition bg-studio-surface border-studio-border text-slate-300 hover:bg-studio-hover">
+              WebP <span class="block text-[10px] font-normal opacity-75">Modern Web</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Quality Slider (for JPEG / WebP) -->
+        <div id="exportQualityRow" class="hidden space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-medium">Quality</span>
+            <span id="exportQualityValue" class="font-mono text-blue-400">92%</span>
+          </div>
+          <input id="exportQualitySlider" type="range" min="10" max="100" value="92" class="studio-slider w-full" />
+        </div>
+
+        <!-- JPEG Matte Color (only shown for JPEG) -->
+        <div id="exportMatteRow" class="hidden flex items-center justify-between">
+          <span class="text-xs text-slate-300 font-medium">Background Fill (No Transparency)</span>
+          <div class="flex items-center gap-2">
+            <button data-matte="#ffffff" type="button" title="White" class="matte-btn w-6 h-6 rounded-full bg-white border-2 border-blue-500"></button>
+            <button data-matte="#000000" type="button" title="Black" class="matte-btn w-6 h-6 rounded-full bg-black border-2 border-studio-border"></button>
+            <input id="exportMattePicker" type="color" value="#ffffff" title="Custom Color" class="w-6 h-6 rounded cursor-pointer bg-transparent border-0" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-5 py-4 bg-studio-bg/50 border-t border-studio-border flex flex-col sm:flex-row items-center justify-end gap-2.5">
+        <button id="btnCopyImage" type="button" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-studio-surface hover:bg-studio-hover border border-studio-border text-xs font-semibold text-slate-200 transition active:scale-95">
+          Copy to Clipboard
+        </button>
+        <button id="btnDownloadImage" type="button" class="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-xs font-semibold text-white shadow-lg shadow-blue-600/25 transition active:scale-95">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Download Image</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TOAST NOTIFICATION CONTAINER ================= -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ================= APPLICATION LOGIC ================= -->
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+       * 1. STATE & CONSTANTS
+       * ===================================================================== */
+      const MIN_DIM = 4;
+      const MAX_DIM = 8192;
+      const MAX_HISTORY = 50;
+
+      // Application state
+      const state = {
+        image: null,          // Current active HTMLImageElement or HTMLCanvasElement
+        masterImage: null,    // Original imported image (for Reset All / Compare Original)
+        masterOrigWidth: 0,
+        masterOrigHeight: 0,
+        fileName: 'image',    // Base filename without extension
+        origWidth: 0,
+        origHeight: 0,
+
+        // Image transform in world/document coordinates
+        cx: 0,                // Center X
+        cy: 0,                // Center Y
+        width: 0,             // Transformed width in pixels
+        height: 0,            // Transformed height in pixels
+        rotation: 0,          // Rotation in degrees (-180 to 180)
+        flipX: false,
+        flipY: false,
+
+        // Viewport camera state
+        zoom: 1,              // Scale factor (world -> screen)
+        panX: 0,              // Screen offset X
+        panY: 0,              // Screen offset Y
+
+        // Tool & display options
+        tool: 'transform',    // 'transform' | 'pan' | 'crop'
+        lockAspect: false,    // Unlocked by default for free stretching/squishing
+        smoothing: true,      // Smooth vs Nearest-Neighbor
+        backdrop: 'checker',  // 'checker' | 'dark' | 'light'
+        compareOriginal: false,
+
+        // Crop mode state (world coordinates)
+        cropBox: null,        // { x, y, w, h }
+        cropAspect: null,     // null (free) or numeric ratio (w / h)
+        cropAspectKey: 'free',
+
+        // Export settings
+        exportFormat: 'image/png',
+        exportQuality: 0.92,
+        exportMatte: '#ffffff',
+
+        // Undo / Redo history
+        history: [],
+        historyIndex: -1,
+      };
+
+      // Interaction runtime state
+      const interaction = {
+        mode: null,           // null | 'drag-handle' | 'move' | 'rotate' | 'pan' | 'pinch' | 'crop-handle' | 'crop-move'
+        handle: null,         // 'nw'|'n'|'ne'|'e'|'se'|'s'|'sw'|'w'
+        startPointer: { x: 0, y: 0 },
+        lastPointer: { x: 0, y: 0 },
+        startWorld: { x: 0, y: 0 },
+        startTransform: null, // Snapshot at drag start
+        startCrop: null,      // Crop box snapshot at drag start
+        startPan: { x: 0, y: 0 },
+        spacePressed: false,
+        shiftPressed: false,
+        altPressed: false,
+        dirty: false,         // Whether transform changed during drag
+        hoverTarget: null,    // Current hovered handle/region
+        activePointers: new Map(), // Multi-touch tracking
+        pinchStart: null,
+      };
+
+      /* =====================================================================
+       * 2. DOM REFERENCES
+       * ===================================================================== */
+      const els = {
+        fileInput: document.getElementById('fileInput'),
+        canvasContainer: document.getElementById('canvasContainer'),
+        canvas: document.getElementById('editorCanvas'),
+        emptyState: document.getElementById('emptyState'),
+        dropOverlay: document.getElementById('dropOverlay'),
+        statusPill: document.getElementById('statusPill'),
+        statusDims: document.getElementById('statusDims'),
+        statusHintPrimary: document.getElementById('statusHintPrimary'),
+        statusHintExtra: document.getElementById('statusHintExtra'),
+        cropActionBar: document.getElementById('cropActionBar'),
+        cropBarDims: document.getElementById('cropBarDims'),
+        btnCropResetBox: document.getElementById('btnCropResetBox'),
+        btnCropCancel: document.getElementById('btnCropCancel'),
+        btnCropApply: document.getElementById('btnCropApply'),
+        compareBadge: document.getElementById('compareBadge'),
+        mobileQuickBar: document.getElementById('mobileQuickBar'),
+        mobDimsLabel: document.getElementById('mobDimsLabel'),
+
+        // Top Bar
+        btnImportTop: document.getElementById('btnImportTop'),
+        btnEmptyUpload: document.getElementById('btnEmptyUpload'),
+        btnLoadSample: document.getElementById('btnLoadSample'),
+        btnUndo: document.getElementById('btnUndo'),
+        btnRedo: document.getElementById('btnRedo'),
+        btnTopCrop: document.getElementById('btnTopCrop'),
+        topQuickBar: document.getElementById('topQuickBar'),
+        topInputW: document.getElementById('topInputW'),
+        topInputH: document.getElementById('topInputH'),
+        topInputRot: document.getElementById('topInputRot'),
+        btnTopLock: document.getElementById('btnTopLock'),
+        iconTopLockOpen: document.getElementById('iconTopLockOpen'),
+        iconTopLockClosed: document.getElementById('iconTopLockClosed'),
+        btnZoomOut: document.getElementById('btnZoomOut'),
+        btnZoomIn: document.getElementById('btnZoomIn'),
+        btnZoomFit: document.getElementById('btnZoomFit'),
+        btnExportOpen: document.getElementById('btnExportOpen'),
+
+        // Left Rail
+        toolTransform: document.getElementById('toolTransform'),
+        toolPan: document.getElementById('toolPan'),
+        toolCrop: document.getElementById('toolCrop'),
+        railFlipH: document.getElementById('railFlipH'),
+        railFlipV: document.getElementById('railFlipV'),
+        railRotate90: document.getElementById('railRotate90'),
+        railCompare: document.getElementById('railCompare'),
+        railFit: document.getElementById('railFit'),
+        railReset: document.getElementById('railReset'),
+
+        // Mobile quick controls
+        mobBtnCrop: document.getElementById('mobBtnCrop'),
+        mobBtnLock: document.getElementById('mobBtnLock'),
+        mobBtnFit: document.getElementById('mobBtnFit'),
+        mobBtnReset: document.getElementById('mobBtnReset'),
+
+        // Right Inspector
+        inspectorPanel: document.getElementById('inspectorPanel'),
+        inspectorBackdrop: document.getElementById('inspectorBackdrop'),
+        inspectorBody: document.getElementById('inspectorBody'),
+        cropInspectorSection: document.getElementById('cropInspectorSection'),
+        transformControlsWrap: document.getElementById('transformControlsWrap'),
+        btnInspectorEnterCrop: document.getElementById('btnInspectorEnterCrop'),
+        btnInspectorCropReset: document.getElementById('btnInspectorCropReset'),
+        btnInspectorCropCancel: document.getElementById('btnInspectorCropCancel'),
+        btnInspectorCropApply: document.getElementById('btnInspectorCropApply'),
+        inputCropW: document.getElementById('inputCropW'),
+        inputCropH: document.getElementById('inputCropH'),
+        inputCropX: document.getElementById('inputCropX'),
+        inputCropY: document.getElementById('inputCropY'),
+        btnToggleInspector: document.getElementById('btnToggleInspector'),
+        btnCloseInspector: document.getElementById('btnCloseInspector'),
+        infoFileName: document.getElementById('infoFileName'),
+        infoOrigDims: document.getElementById('infoOrigDims'),
+        infoStretchBadge: document.getElementById('infoStretchBadge'),
+        btnInspectorLock: document.getElementById('btnInspectorLock'),
+        lockStatusDot: document.getElementById('lockStatusDot'),
+        lockStatusText: document.getElementById('lockStatusText'),
+        inputWidthPx: document.getElementById('inputWidthPx'),
+        inputHeightPx: document.getElementById('inputHeightPx'),
+        inputWidthPct: document.getElementById('inputWidthPct'),
+        inputHeightPct: document.getElementById('inputHeightPct'),
+        sliderWidthPct: document.getElementById('sliderWidthPct'),
+        sliderHeightPct: document.getElementById('sliderHeightPct'),
+        inputRotation: document.getElementById('inputRotation'),
+        sliderRotation: document.getElementById('sliderRotation'),
+        btnResetRot: document.getElementById('btnResetRot'),
+        btnFlipH: document.getElementById('btnFlipH'),
+        btnFlipV: document.getElementById('btnFlipV'),
+        btnSmoothOn: document.getElementById('btnSmoothOn'),
+        btnSmoothOff: document.getElementById('btnSmoothOff'),
+        btnInspectorReset: document.getElementById('btnInspectorReset'),
+        btnInspectorExport: document.getElementById('btnInspectorExport'),
+
+        // Export Modal
+        exportModal: document.getElementById('exportModal'),
+        exportModalBackdrop: document.getElementById('exportModalBackdrop'),
+        btnExportClose: document.getElementById('btnExportClose'),
+        exportPreviewCanvas: document.getElementById('exportPreviewCanvas'),
+        exportDimBadge: document.getElementById('exportDimBadge'),
+        exportFileName: document.getElementById('exportFileName'),
+        exportExtLabel: document.getElementById('exportExtLabel'),
+        exportQualityRow: document.getElementById('exportQualityRow'),
+        exportQualitySlider: document.getElementById('exportQualitySlider'),
+        exportQualityValue: document.getElementById('exportQualityValue'),
+        exportMatteRow: document.getElementById('exportMatteRow'),
+        exportMattePicker: document.getElementById('exportMattePicker'),
+        btnCopyImage: document.getElementById('btnCopyImage'),
+        btnDownloadImage: document.getElementById('btnDownloadImage'),
+
+        toastContainer: document.getElementById('toastContainer'),
+      };
+
+      const ctx = els.canvas.getContext('2d');
+      let checkerPattern = null;
+
+      /* =====================================================================
+       * 3. TOAST NOTIFICATIONS (Never use alert/confirm)
+       * ===================================================================== */
+      function showToast(message, type = 'info') {
+        const toast = document.createElement('div');
+        const colors = {
+          info: 'bg-studio-panel border-studio-border text-slate-100',
+          success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+          error: 'bg-rose-950/95 border-rose-500/40 text-rose-200',
+        };
+        toast.className = `pointer-events-auto flex items-center gap-2 px-3.5 py-2.5 rounded-xl border text-xs font-medium shadow-xl backdrop-blur-md transition-all duration-200 opacity-0 translate-y-2 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        els.toastContainer.appendChild(toast);
+
+        requestAnimationFrame(() => {
+          toast.classList.remove('opacity-0', 'translate-y-2');
+        });
+
+        setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+          setTimeout(() => toast.remove(), 220);
+        }, 2800);
+      }
+
+      /* =====================================================================
+       * 4. COORDINATE & GEOMETRY HELPERS
+       * ===================================================================== */
+      function degToRad(deg) {
+        return (deg * Math.PI) / 180;
+      }
+
+      function normalizeAngle(deg) {
+        let a = ((deg + 180) % 360 + 360) % 360 - 180;
+        if (a === -180) a = 180;
+        return Math.round(a * 10) / 10;
+      }
+
+      function clampDim(val) {
+        if (!Number.isFinite(val)) return MIN_DIM;
+        return Math.max(MIN_DIM, Math.min(MAX_DIM, val));
+      }
+
+      function worldToScreen(wx, wy) {
+        return {
+          x: wx * state.zoom + state.panX,
+          y: wy * state.zoom + state.panY,
+        };
+      }
+
+      function screenToWorld(sx, sy) {
+        return {
+          x: (sx - state.panX) / state.zoom,
+          y: (sy - state.panY) / state.zoom,
+        };
+      }
+
+      /**
+       * Returns local unit axes u (right) and v (down) for a given rotation in degrees.
+       */
+      function getLocalAxes(rotDeg) {
+        const rad = degToRad(rotDeg);
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
+        return {
+          ux: cos,
+          uy: sin,
+          vx: -sin,
+          vy: cos,
+        };
+      }
+
+      /**
+       * Returns handle definitions with their local sign (-1, 0, 1) and base angle for cursors.
+       */
+      const HANDLES = [
+        { id: 'nw', hx: -1, hy: -1, baseAngle: 225 },
+        { id: 'n',  hx:  0, hy: -1, baseAngle: 270 },
+        { id: 'ne', hx:  1, hy: -1, baseAngle: 315 },
+        { id: 'e',  hx:  1, hy:  0, baseAngle: 0   },
+        { id: 'se', hx:  1, hy:  1, baseAngle: 45  },
+        { id: 's',  hx:  0, hy:  1, baseAngle: 90  },
+        { id: 'sw', hx: -1, hy:  1, baseAngle: 135 },
+        { id: 'w',  hx: -1, hy:  0, baseAngle: 180 },
+      ];
+
+      /**
+       * Computes screen-space coordinates for all 8 resize handles + top rotation knob.
+       */
+      function getHandleScreenPositions() {
+        const { ux, uy, vx, vy } = getLocalAxes(state.rotation);
+        const hw = state.width / 2;
+        const hh = state.height / 2;
+
+        const positions = {};
+        for (const h of HANDLES) {
+          const wx = state.cx + h.hx * hw * ux + h.hy * hh * vx;
+          const wy = state.cy + h.hx * hw * uy + h.hy * hh * vy;
+          positions[h.id] = worldToScreen(wx, wy);
+        }
+
+        // Rotation handle sits 28px above the top-center ('n') handle in screen space
+        const nPos = positions.n;
+        const screenStem = 28;
+        positions.rotate = {
+          x: nPos.x - vx * screenStem,
+          y: nPos.y - vy * screenStem,
+        };
+
+        return positions;
+      }
+
+      /**
+       * Checks whether a world-space point lies inside the rotated image bounding box.
+       */
+      function isPointInBox(wx, wy) {
+        const { ux, uy, vx, vy } = getLocalAxes(state.rotation);
+        const dx = wx - state.cx;
+        const dy = wy - state.cy;
+        const localX = dx * ux + dy * uy;
+        const localY = dx * vx + dy * vy;
+        return Math.abs(localX) <= state.width / 2 && Math.abs(localY) <= state.height / 2;
+      }
+
+      /**
+       * Hit-tests screen coordinates against rotation handle, 8 transform handles, and image body.
+       */
+      function hitTest(sx, sy, isTouch = false) {
+        if (!state.image) return null;
+        const hitRadius = isTouch ? 22 : 11;
+        const positions = getHandleScreenPositions();
+
+        // 1. Check rotation handle first
+        const rPos = positions.rotate;
+        if (Math.hypot(sx - rPos.x, sy - rPos.y) <= hitRadius) {
+          return { type: 'rotate', id: 'rotate' };
+        }
+
+        // 2. Check corner handles before edge handles so small boxes still grab corners easily
+        const orderedHandles = ['nw', 'ne', 'se', 'sw', 'n', 'e', 's', 'w'];
+        for (const id of orderedHandles) {
+          const pos = positions[id];
+          if (Math.hypot(sx - pos.x, sy - pos.y) <= hitRadius) {
+            return { type: 'handle', id };
+          }
+        }
+
+        // 3. Check interior of image bounding box
+        const worldPt = screenToWorld(sx, sy);
+        if (isPointInBox(worldPt.x, worldPt.y)) {
+          return { type: 'body', id: 'body' };
+        }
+
+        return null;
+      }
+
+      /**
+       * Returns the appropriate CSS resize cursor rotated by the image's angle.
+       */
+      function getCursorForHandle(handleId, angleOffset = state.rotation) {
+        const def = HANDLES.find((h) => h.id === handleId);
+        if (!def) return 'default';
+        const angle = ((def.baseAngle + angleOffset) % 180 + 180) % 180;
+        if (angle < 22.5 || angle >= 157.5) return 'ew-resize';
+        if (angle < 67.5) return 'nwse-resize';
+        if (angle < 112.5) return 'ns-resize';
+        return 'nesw-resize';
+      }
+
+      /**
+       * Returns the axis-aligned bounding box of the transformed image in world space.
+       */
+      function getImageWorldBounds() {
+        const rad = degToRad(state.rotation);
+        const bbW = Math.abs(state.width * Math.cos(rad)) + Math.abs(state.height * Math.sin(rad));
+        const bbH = Math.abs(state.width * Math.sin(rad)) + Math.abs(state.height * Math.cos(rad));
+        return {
+          x: state.cx - bbW / 2,
+          y: state.cy - bbH / 2,
+          w: bbW,
+          h: bbH,
+        };
+      }
+
+      /**
+       * Computes screen-space handle positions for the active crop box.
+       */
+      function getCropHandleScreenPositions() {
+        if (!state.cropBox) return null;
+        const cb = state.cropBox;
+        const p1 = worldToScreen(cb.x, cb.y);
+        const p2 = worldToScreen(cb.x + cb.w, cb.y + cb.h);
+        const mx = (p1.x + p2.x) / 2;
+        const my = (p1.y + p2.y) / 2;
+        return {
+          nw: { x: p1.x, y: p1.y },
+          n:  { x: mx,   y: p1.y },
+          ne: { x: p2.x, y: p1.y },
+          e:  { x: p2.x, y: my   },
+          se: { x: p2.x, y: p2.y },
+          s:  { x: mx,   y: p2.y },
+          sw: { x: p1.x, y: p2.y },
+          w:  { x: p1.x, y: my   },
+        };
+      }
+
+      /**
+       * Hit-tests screen coordinates against crop handles and crop interior.
+       */
+      function hitTestCrop(sx, sy, isTouch = false) {
+        if (!state.cropBox) return null;
+        const hitRadius = isTouch ? 24 : 13;
+        const positions = getCropHandleScreenPositions();
+        if (!positions) return null;
+
+        const ordered = ['nw', 'ne', 'se', 'sw', 'n', 'e', 's', 'w'];
+        for (const id of ordered) {
+          const pos = positions[id];
+          if (Math.hypot(sx - pos.x, sy - pos.y) <= hitRadius) {
+            return { type: 'crop-handle', id };
+          }
+        }
+
+        const wp = screenToWorld(sx, sy);
+        const cb = state.cropBox;
+        if (wp.x >= cb.x && wp.x <= cb.x + cb.w && wp.y >= cb.y && wp.y <= cb.y + cb.h) {
+          return { type: 'crop-body', id: 'crop-body' };
+        }
+        return null;
+      }
+
+      /* =====================================================================
+       * 5. HISTORY (UNDO / REDO)
+       * ===================================================================== */
+      function getTransformSnapshot() {
+        return {
+          image: state.image,
+          origWidth: state.origWidth,
+          origHeight: state.origHeight,
+          cx: state.cx,
+          cy: state.cy,
+          width: state.width,
+          height: state.height,
+          rotation: state.rotation,
+          flipX: state.flipX,
+          flipY: state.flipY,
+        };
+      }
+
+      function pushHistory() {
+        if (!state.image) return;
+        const snap = getTransformSnapshot();
+
+        // Avoid pushing identical consecutive snapshots
+        const current = state.history[state.historyIndex];
+        if (
+          current &&
+          current.image === snap.image &&
+          Math.abs(current.cx - snap.cx) < 0.01 &&
+          Math.abs(current.cy - snap.cy) < 0.01 &&
+          Math.abs(current.width - snap.width) < 0.01 &&
+          Math.abs(current.height - snap.height) < 0.01 &&
+          Math.abs(current.rotation - snap.rotation) < 0.01 &&
+          current.flipX === snap.flipX &&
+          current.flipY === snap.flipY
+        ) {
+          return;
+        }
+
+        state.history = state.history.slice(0, state.historyIndex + 1);
+        state.history.push(snap);
+        if (state.history.length > MAX_HISTORY) {
+          state.history.shift();
+        }
+        state.historyIndex = state.history.length - 1;
+        updateHistoryButtons();
+      }
+
+      function applySnapshot(snap) {
+        if (state.tool === 'crop') {
+          exitCropMode(true);
+        }
+        state.image = snap.image;
+        state.origWidth = snap.origWidth;
+        state.origHeight = snap.origHeight;
+        state.cx = snap.cx;
+        state.cy = snap.cy;
+        state.width = snap.width;
+        state.height = snap.height;
+        state.rotation = snap.rotation;
+        state.flipX = snap.flipX;
+        state.flipY = snap.flipY;
+        syncUI();
+        render();
+      }
+
+      function undo() {
+        if (state.historyIndex <= 0) return;
+        state.historyIndex--;
+        applySnapshot(state.history[state.historyIndex]);
+        updateHistoryButtons();
+      }
+
+      function redo() {
+        if (state.historyIndex >= state.history.length - 1) return;
+        state.historyIndex++;
+        applySnapshot(state.history[state.historyIndex]);
+        updateHistoryButtons();
+      }
+
+      function updateHistoryButtons() {
+        els.btnUndo.disabled = state.historyIndex <= 0;
+        els.btnRedo.disabled = state.historyIndex >= state.history.length - 1;
+      }
+
+      /* =====================================================================
+       * 6. IMAGE IMPORT & SAMPLE GENERATOR
+       * ===================================================================== */
+      function loadImageSource(imgElement, fileName) {
+        const w = imgElement.naturalWidth || imgElement.width;
+        const h = imgElement.naturalHeight || imgElement.height;
+        if (!w || !h) {
+          showToast('Could not read image dimensions.', 'error');
+          return;
+        }
+
+        if (state.tool === 'crop') {
+          exitCropMode(true);
+        }
+
+        state.image = imgElement;
+        state.masterImage = imgElement;
+        state.masterOrigWidth = w;
+        state.masterOrigHeight = h;
+        state.fileName = fileName.replace(/\.[^/.]+$/, '') || 'image';
+        state.origWidth = w;
+        state.origHeight = h;
+
+        // Place image at origin with original dimensions
+        state.cx = 0;
+        state.cy = 0;
+        state.width = w;
+        state.height = h;
+        state.rotation = 0;
+        state.flipX = false;
+        state.flipY = false;
+        state.cropBox = null;
+        state.cropAspect = null;
+        state.cropAspectKey = 'free';
+
+        // Reset history
+        state.history = [];
+        state.historyIndex = -1;
+        pushHistory();
+
+        // Hide empty state, enable controls
+        els.emptyState.classList.add('hidden');
+        els.statusPill.classList.remove('opacity-0');
+        els.mobileQuickBar.classList.remove('hidden');
+        els.topQuickBar.classList.remove('opacity-40', 'pointer-events-none');
+        els.inspectorBody.classList.remove('opacity-45', 'pointer-events-none');
+        els.btnTopCrop.disabled = false;
+        els.toolCrop.disabled = false;
+        els.btnExportOpen.disabled = false;
+        els.btnInspectorReset.disabled = false;
+        els.btnInspectorExport.disabled = false;
+        els.railFlipH.disabled = false;
+        els.railFlipV.disabled = false;
+        els.railRotate90.disabled = false;
+        els.railCompare.disabled = false;
+        els.railFit.disabled = false;
+        els.railReset.disabled = false;
+
+        fitToScreen();
+        syncUI();
+        render();
+        showToast(`Loaded "${state.fileName}" (${w} × ${h} px)`, 'success');
+      }
+
+      function handleFile(file) {
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+          showToast('Please select a valid image file (PNG, JPG, WebP, SVG, GIF).', 'error');
+          return;
+        }
+
+        const objectUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(objectUrl);
+          loadImageSource(img, file.name);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          showToast('Failed to decode this image file.', 'error');
+        };
+        img.src = objectUrl;
+      }
+
+      /**
+       * Creates a crisp procedural sample graphic so users can test immediately without external URLs.
+       */
+      function loadSampleImage() {
+        const c = document.createElement('canvas');
+        c.width = 900;
+        c.height = 600;
+        const g = c.getContext('2d');
+
+        // Vibrant studio gradient background
+        const bgGrad = g.createLinearGradient(0, 0, c.width, c.height);
+        bgGrad.addColorStop(0, '#1e3a8a');
+        bgGrad.addColorStop(0.5, '#6d28d9');
+        bgGrad.addColorStop(1, '#db2777');
+        g.fillStyle = bgGrad;
+        g.fillRect(0, 0, c.width, c.height);
+
+        // Subtle geometric reference grid
+        g.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        g.lineWidth = 1.5;
+        for (let x = 60; x < c.width; x += 60) {
+          g.beginPath();
+          g.moveTo(x, 0);
+          g.lineTo(x, c.height);
+          g.stroke();
+        }
+        for (let y = 60; y < c.height; y += 60) {
+          g.beginPath();
+          g.moveTo(0, y);
+          g.lineTo(c.width, y);
+          g.stroke();
+        }
+
+        // Glowing sun/orb
+        const orbGrad = g.createRadialGradient(450, 260, 20, 450, 260, 170);
+        orbGrad.addColorStop(0, '#fde047');
+        orbGrad.addColorStop(0.55, '#fb923c');
+        orbGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        g.fillStyle = orbGrad;
+        g.beginPath();
+        g.arc(450, 260, 170, 0, Math.PI * 2);
+        g.fill();
+
+        // Stylized layered mountains
+        g.fillStyle = 'rgba(15, 23, 42, 0.55)';
+        g.beginPath();
+        g.moveTo(0, 600);
+        g.lineTo(0, 430);
+        g.lineTo(220, 290);
+        g.lineTo(430, 420);
+        g.lineTo(660, 260);
+        g.lineTo(900, 410);
+        g.lineTo(900, 600);
+        g.closePath();
+        g.fill();
+
+        g.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        g.beginPath();
+        g.moveTo(0, 600);
+        g.lineTo(0, 490);
+        g.lineTo(310, 360);
+        g.lineTo(570, 470);
+        g.lineTo(790, 380);
+        g.lineTo(900, 460);
+        g.lineTo(900, 600);
+        g.closePath();
+        g.fill();
+
+        // Center calibration ring & text so stretching/squishing is visually obvious
+        g.strokeStyle = 'rgba(255,255,255,0.85)';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(450, 260, 92, 0, Math.PI * 2);
+        g.stroke();
+
+        g.fillStyle = '#ffffff';
+        g.font = '700 42px Inter, system-ui, sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText('FREE TRANSFORM', 450, 515);
+
+        g.fillStyle = 'rgba(255,255,255,0.75)';
+        g.font = '500 18px Inter, system-ui, sans-serif';
+        g.fillText('DRAG ANY EDGE OR CORNER TO STRETCH & SQUISH', 450, 555);
+
+        loadImageSource(c, 'studio-sample');
+      }
+
+      /* =====================================================================
+       * 7. VIEWPORT & CANVAS SIZING
+       * ===================================================================== */
+      function resizeCanvas() {
+        const rect = els.canvasContainer.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        els.canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        els.canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        if (state.image && state.zoom === 1 && state.panX === 0 && state.panY === 0) {
+          fitToScreen();
+        } else {
+          render();
+        }
+      }
+
+      function fitToScreen() {
+        if (!state.image) return;
+        const rect = els.canvasContainer.getBoundingClientRect();
+        const pad = rect.width < 640 ? 48 : 96;
+        const availW = Math.max(80, rect.width - pad * 2);
+        const availH = Math.max(80, rect.height - pad * 2);
+
+        // Compute rotated bounding box of current image
+        const rad = degToRad(state.rotation);
+        const bbW = Math.abs(state.width * Math.cos(rad)) + Math.abs(state.height * Math.sin(rad));
+        const bbH = Math.abs(state.width * Math.sin(rad)) + Math.abs(state.height * Math.cos(rad));
+
+        const scale = Math.min(availW / bbW, availH / bbH, 2);
+        state.zoom = Math.max(0.05, Math.min(16, scale));
+        state.panX = rect.width / 2 - state.cx * state.zoom;
+        state.panY = rect.height / 2 - state.cy * state.zoom;
+
+        updateZoomLabel();
+        render();
+      }
+
+      function zoomAt(factor, screenX, screenY) {
+        const rect = els.canvasContainer.getBoundingClientRect();
+        const sx = screenX !== undefined ? screenX : rect.width / 2;
+        const sy = screenY !== undefined ? screenY : rect.height / 2;
+
+        const before = screenToWorld(sx, sy);
+        state.zoom = Math.max(0.04, Math.min(20, state.zoom * factor));
+        state.panX = sx - before.x * state.zoom;
+        state.panY = sy - before.y * state.zoom;
+
+        updateZoomLabel();
+        render();
+      }
+
+      function updateZoomLabel() {
+        els.btnZoomFit.textContent = `${Math.round(state.zoom * 100)}%`;
+      }
+
+      /* =====================================================================
+       * 8. CANVAS RENDERING ENGINE
+       * ===================================================================== */
+      function ensureCheckerPattern() {
+        if (checkerPattern) return checkerPattern;
+        const tile = document.createElement('canvas');
+        tile.width = 16;
+        tile.height = 16;
+        const tctx = tile.getContext('2d');
+        tctx.fillStyle = '#1d222d';
+        tctx.fillRect(0, 0, 16, 16);
+        tctx.fillStyle = '#272d3b';
+        tctx.fillRect(0, 0, 8, 8);
+        tctx.fillRect(8, 8, 8, 8);
+        checkerPattern = ctx.createPattern(tile, 'repeat');
+        return checkerPattern;
+      }
+
+      function render() {
+        const rect = els.canvasContainer.getBoundingClientRect();
+        const cw = rect.width;
+        const ch = rect.height;
+
+        // Clear workspace background
+        ctx.save();
+        ctx.fillStyle = state.backdrop === 'light' ? '#cbd5e1' : '#080a0e';
+        ctx.fillRect(0, 0, cw, ch);
+
+        // Subtle studio dot grid in workspace
+        if (state.backdrop !== 'light') {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+          const spacing = 28;
+          const offX = ((state.panX % spacing) + spacing) % spacing;
+          const offY = ((state.panY % spacing) + spacing) % spacing;
+          for (let x = offX; x < cw; x += spacing) {
+            for (let y = offY; y < ch; y += spacing) {
+              ctx.fillRect(x, y, 1.5, 1.5);
+            }
+          }
+        }
+
+        if (!state.image) {
+          ctx.restore();
+          return;
+        }
+
+        // Active dimensions (original if holding Compare Original)
+        const drawImg = state.compareOriginal ? (state.masterImage || state.image) : state.image;
+        const drawW = state.compareOriginal ? state.masterOrigWidth : state.width;
+        const drawH = state.compareOriginal ? state.masterOrigHeight : state.height;
+        const drawRot = state.compareOriginal ? 0 : state.rotation;
+        const drawFlipX = state.compareOriginal ? false : state.flipX;
+        const drawFlipY = state.compareOriginal ? false : state.flipY;
+
+        // Transform to image center in screen space
+        const centerScreen = worldToScreen(state.cx, state.cy);
+        const screenW = drawW * state.zoom;
+        const screenH = drawH * state.zoom;
+
+        ctx.save();
+        ctx.translate(centerScreen.x, centerScreen.y);
+        ctx.rotate(degToRad(drawRot));
+
+        // Soft drop shadow behind image
+        ctx.save();
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = 24;
+        ctx.shadowOffsetY = 8;
+        ctx.fillStyle = state.backdrop === 'light' ? '#ffffff' : '#11141b';
+        ctx.fillRect(-screenW / 2, -screenH / 2, screenW, screenH);
+        ctx.restore();
+
+        // Transparency backdrop inside image bounds
+        if (state.backdrop === 'checker') {
+          ctx.fillStyle = ensureCheckerPattern();
+          ctx.fillRect(-screenW / 2, -screenH / 2, screenW, screenH);
+        } else if (state.backdrop === 'light') {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-screenW / 2, -screenH / 2, screenW, screenH);
+        } else {
+          ctx.fillStyle = '#0f1218';
+          ctx.fillRect(-screenW / 2, -screenH / 2, screenW, screenH);
+        }
+
+        // Draw the stretched / squished image
+        ctx.save();
+        ctx.scale(drawFlipX ? -1 : 1, drawFlipY ? -1 : 1);
+        ctx.imageSmoothingEnabled = state.smoothing;
+        if (state.smoothing && 'imageSmoothingQuality' in ctx) {
+          ctx.imageSmoothingQuality = 'high';
+        }
+        ctx.drawImage(drawImg, -screenW / 2, -screenH / 2, screenW, screenH);
+        ctx.restore();
+
+        // Subtle rule-of-thirds interior guide while dragging a handle or rotating
+        if (!state.compareOriginal && state.tool !== 'crop' && (interaction.mode === 'drag-handle' || interaction.mode === 'rotate')) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(-screenW / 6, -screenH / 2);
+          ctx.lineTo(-screenW / 6, screenH / 2);
+          ctx.moveTo(screenW / 6, -screenH / 2);
+          ctx.lineTo(screenW / 6, screenH / 2);
+          ctx.moveTo(-screenW / 2, -screenH / 6);
+          ctx.lineTo(screenW / 2, -screenH / 6);
+          ctx.moveTo(-screenW / 2, screenH / 6);
+          ctx.lineTo(screenW / 2, screenH / 6);
+          ctx.stroke();
+        }
+
+        // Photoshop-style Free Transform Bounding Box (hidden during Crop Mode)
+        if (!state.compareOriginal && state.tool !== 'crop') {
+          ctx.strokeStyle = '#3b82f6';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(-screenW / 2, -screenH / 2, screenW, screenH);
+
+          // Center crosshair marker (appears when dragging/rotating)
+          if (interaction.mode === 'drag-handle' || interaction.mode === 'rotate' || interaction.mode === 'move') {
+            ctx.strokeStyle = 'rgba(59, 130, 246, 0.9)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(-6, 0);
+            ctx.lineTo(6, 0);
+            ctx.moveTo(0, -6);
+            ctx.lineTo(0, 6);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, 3, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+
+        ctx.restore(); // End image transform
+
+        // Draw Crop Mode overlay OR Transform handles
+        if (!state.compareOriginal && state.tool === 'crop' && state.cropBox) {
+          drawCropOverlay(cw, ch);
+        } else if (!state.compareOriginal) {
+          const positions = getHandleScreenPositions();
+
+          // Stem connecting top-center to rotation knob
+          ctx.strokeStyle = '#3b82f6';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(positions.n.x, positions.n.y);
+          ctx.lineTo(positions.rotate.x, positions.rotate.y);
+          ctx.stroke();
+
+          // Rotation knob
+          const rotHovered = interaction.hoverTarget?.id === 'rotate' || interaction.mode === 'rotate';
+          ctx.beginPath();
+          ctx.arc(positions.rotate.x, positions.rotate.y, rotHovered ? 6.5 : 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = rotHovered ? '#3b82f6' : '#ffffff';
+          ctx.fill();
+          ctx.lineWidth = 1.8;
+          ctx.strokeStyle = '#3b82f6';
+          ctx.stroke();
+
+          // 8 Square Transform Handles
+          const handleSize = 9;
+          for (const h of HANDLES) {
+            const p = positions[h.id];
+            const isHovered = interaction.hoverTarget?.id === h.id || interaction.handle === h.id;
+            const size = isHovered ? handleSize + 2 : handleSize;
+
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate(degToRad(state.rotation));
+            ctx.fillStyle = isHovered ? '#3b82f6' : '#ffffff';
+            ctx.strokeStyle = isHovered ? '#ffffff' : '#2563eb';
+            ctx.lineWidth = 1.6;
+            ctx.shadowColor = 'rgba(0,0,0,0.45)';
+            ctx.shadowBlur = 4;
+            ctx.fillRect(-size / 2, -size / 2, size, size);
+            ctx.strokeRect(-size / 2, -size / 2, size, size);
+            ctx.restore();
+          }
+
+          // Floating Live Dimension HUD near pointer while stretching or rotating
+          if (interaction.mode === 'drag-handle' || interaction.mode === 'rotate') {
+            drawLiveHUD(cw, ch);
+          }
+        }
+
+        ctx.restore();
+      }
+
+      /**
+       * Draws Photoshop-style dimmed outside mask, rule-of-thirds grid, and L-bracket crop handles.
+       */
+      function drawCropOverlay(cw, ch) {
+        const cb = state.cropBox;
+        const p1 = worldToScreen(cb.x, cb.y);
+        const p2 = worldToScreen(cb.x + cb.w, cb.y + cb.h);
+        const rx = p1.x;
+        const ry = p1.y;
+        const rw = p2.x - p1.x;
+        const rh = p2.y - p1.y;
+
+        // 1. Dimmed translucent mask outside crop area
+        ctx.save();
+        ctx.fillStyle = 'rgba(4, 6, 10, 0.68)';
+        ctx.beginPath();
+        ctx.rect(0, 0, cw, ch);
+        ctx.rect(rx, ry, rw, rh);
+        ctx.fill('evenodd');
+        ctx.restore();
+
+        // 2. Rule-of-thirds grid inside crop window
+        ctx.save();
+        const isDraggingCrop = interaction.mode === 'crop-handle' || interaction.mode === 'crop-move';
+        ctx.strokeStyle = isDraggingCrop ? 'rgba(255, 255, 255, 0.45)' : 'rgba(255, 255, 255, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(rx + rw / 3, ry);
+        ctx.lineTo(rx + rw / 3, ry + rh);
+        ctx.moveTo(rx + (rw * 2) / 3, ry);
+        ctx.lineTo(rx + (rw * 2) / 3, ry + rh);
+        ctx.moveTo(rx, ry + rh / 3);
+        ctx.lineTo(rx + rw, ry + rh / 3);
+        ctx.moveTo(rx, ry + (rh * 2) / 3);
+        ctx.lineTo(rx + rw, ry + (rh * 2) / 3);
+        ctx.stroke();
+
+        // 3. Crisp outer frame border
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(rx, ry, rw, rh);
+
+        // 4. Photoshop-style L-brackets (corners) & bars (edges)
+        const arm = Math.min(20, Math.max(8, Math.min(rw, rh) * 0.28));
+        const edgeBarW = Math.min(24, Math.max(8, rw * 0.25));
+        const edgeBarH = Math.min(24, Math.max(8, rh * 0.25));
+
+        const strokeBracket = (id, drawFn) => {
+          const active = interaction.hoverTarget?.id === id || interaction.handle === id;
+          ctx.save();
+          ctx.strokeStyle = active ? '#34d399' : '#ffffff';
+          ctx.lineWidth = active ? 4.5 : 3.5;
+          ctx.lineCap = 'square';
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+          ctx.shadowBlur = 4;
+          ctx.beginPath();
+          drawFn();
+          ctx.stroke();
+          ctx.restore();
+        };
+
+        // Corners (nw, ne, se, sw)
+        strokeBracket('nw', () => {
+          ctx.moveTo(rx, ry + arm);
+          ctx.lineTo(rx, ry);
+          ctx.lineTo(rx + arm, ry);
+        });
+        strokeBracket('ne', () => {
+          ctx.moveTo(rx + rw - arm, ry);
+          ctx.lineTo(rx + rw, ry);
+          ctx.lineTo(rx + rw, ry + arm);
+        });
+        strokeBracket('se', () => {
+          ctx.moveTo(rx + rw, ry + rh - arm);
+          ctx.lineTo(rx + rw, ry + rh);
+          ctx.lineTo(rx + rw - arm, ry + rh);
+        });
+        strokeBracket('sw', () => {
+          ctx.moveTo(rx + arm, ry + rh);
+          ctx.lineTo(rx, ry + rh);
+          ctx.lineTo(rx, ry + rh - arm);
+        });
+
+        // Edge midpoints (n, s, e, w)
+        const mx = rx + rw / 2;
+        const my = ry + rh / 2;
+        strokeBracket('n', () => {
+          ctx.moveTo(mx - edgeBarW / 2, ry);
+          ctx.lineTo(mx + edgeBarW / 2, ry);
+        });
+        strokeBracket('s', () => {
+          ctx.moveTo(mx - edgeBarW / 2, ry + rh);
+          ctx.lineTo(mx + edgeBarW / 2, ry + rh);
+        });
+        strokeBracket('w', () => {
+          ctx.moveTo(rx, my - edgeBarH / 2);
+          ctx.lineTo(rx, my + edgeBarH / 2);
+        });
+        strokeBracket('e', () => {
+          ctx.moveTo(rx + rw, my - edgeBarH / 2);
+          ctx.lineTo(rx + rw, my + edgeBarH / 2);
+        });
+
+        ctx.restore();
+
+        // Live Crop Dimension HUD while dragging
+        if (isDraggingCrop) {
+          drawLiveHUD(cw, ch);
+        }
+      }
+
+      function drawLiveHUD(cw, ch) {
+        let text = '';
+        if (interaction.mode === 'crop-handle' || interaction.mode === 'crop-move') {
+          const cwPx = Math.round(state.cropBox.w);
+          const chPx = Math.round(state.cropBox.h);
+          text = `Crop: ${cwPx} × ${chPx} px`;
+        } else if (interaction.mode === 'rotate') {
+          text = `Angle: ${state.rotation.toFixed(1)}°`;
+        } else {
+          const wPx = Math.round(state.width);
+          const hPx = Math.round(state.height);
+          const wPct = Math.round((state.width / state.origWidth) * 100);
+          const hPct = Math.round((state.height / state.origHeight) * 100);
+          text = `${wPx} × ${hPx} px  (${wPct}% × ${hPct}%)`;
+        }
+
+        ctx.save();
+        ctx.font = '600 11px Inter, system-ui, sans-serif';
+        const metrics = ctx.measureText(text);
+        const padX = 10;
+        const boxW = metrics.width + padX * 2;
+        const boxH = 26;
+
+        let tx = interaction.lastPointer.x + 18;
+        let ty = interaction.lastPointer.y - 34;
+        if (tx + boxW > cw - 12) tx = interaction.lastPointer.x - boxW - 18;
+        if (ty < 12) ty = interaction.lastPointer.y + 22;
+
+        // Rounded pill background
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.strokeStyle =
+          interaction.mode === 'crop-handle' || interaction.mode === 'crop-move'
+            ? 'rgba(52, 211, 153, 0.7)'
+            : 'rgba(59, 130, 246, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(tx, ty, boxW, boxH, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, tx + padX, ty + boxH / 2 + 0.5);
+        ctx.restore();
+      }
+
+      /* =====================================================================
+       * 9. FREE TRANSFORM MATH (DRAGGING HANDLES, MOVING, ROTATING)
+       * ===================================================================== */
+      function applyHandleDrag(worldX, worldY) {
+        const st = interaction.startTransform;
+        const def = HANDLES.find((h) => h.id === interaction.handle);
+        if (!def || !st) return;
+
+        const { ux, uy, vx, vy } = getLocalAxes(st.rotation);
+        const hx = def.hx;
+        const hy = def.hy;
+
+        // Effective aspect lock: XOR between UI lock toggle and Shift key
+        const lockRatio = state.lockAspect !== interaction.shiftPressed;
+        const isCorner = hx !== 0 && hy !== 0;
+
+        if (interaction.altPressed) {
+          // Center-anchored symmetrical scaling (Alt / Option)
+          const dx = worldX - st.cx;
+          const dy = worldY - st.cy;
+          const projU = dx * ux + dy * uy;
+          const projV = dx * vx + dy * vy;
+
+          let newW = st.width;
+          let newH = st.height;
+
+          if (hx !== 0) newW = clampDim(Math.abs(projU) * 2);
+          if (hy !== 0) newH = clampDim(Math.abs(projV) * 2);
+
+          if (lockRatio) {
+            const ratio = st.width / st.height;
+            if (isCorner) {
+              const s = Math.max(newW / st.width, newH / st.height);
+              newW = clampDim(st.width * s);
+              newH = clampDim(newW / ratio);
+            } else if (hx !== 0) {
+              newH = clampDim(newW / ratio);
+            } else if (hy !== 0) {
+              newW = clampDim(newH * ratio);
+            }
+          }
+
+          state.cx = st.cx;
+          state.cy = st.cy;
+          state.width = newW;
+          state.height = newH;
+          return;
+        }
+
+        // Standard Photoshop Opposite-Anchor Transform (works cleanly at any rotation angle)
+        const axLocal = -hx * (st.width / 2);
+        const ayLocal = -hy * (st.height / 2);
+        const anchorX = st.cx + axLocal * ux + ayLocal * vx;
+        const anchorY = st.cy + axLocal * uy + ayLocal * vy;
+
+        const dx = worldX - anchorX;
+        const dy = worldY - anchorY;
+        const dU = dx * ux + dy * uy;
+        const dV = dx * vx + dy * vy;
+
+        let newW = st.width;
+        let newH = st.height;
+
+        if (hx !== 0) newW = clampDim(hx * dU);
+        if (hy !== 0) newH = clampDim(hy * dV);
+
+        if (lockRatio) {
+          const ratio = st.width / st.height;
+          if (isCorner) {
+            const scaleW = newW / st.width;
+            const scaleH = newH / st.height;
+            const uniformScale = Math.max(scaleW, scaleH);
+            newW = clampDim(st.width * uniformScale);
+            newH = clampDim(newW / ratio);
+          } else if (hx !== 0) {
+            newH = clampDim(newW / ratio);
+          } else if (hy !== 0) {
+            newW = clampDim(newH * ratio);
+          }
+        }
+
+        // Recompute center from fixed opposite anchor
+        state.width = newW;
+        state.height = newH;
+        state.cx = anchorX + (hx * (newW / 2)) * ux + (hy * (newH / 2)) * vx;
+        state.cy = anchorY + (hx * (newW / 2)) * uy + (hy * (newH / 2)) * vy;
+      }
+
+      /* =====================================================================
+       * 9B. CROP MODE ENGINE (ENTER, DRAG, ASPECT RATIO, APPLY, CANCEL)
+       * ===================================================================== */
+      function enterCropMode() {
+        if (!state.image) return;
+        const bounds = getImageWorldBounds();
+        state.tool = 'crop';
+        state.cropBox = { x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h };
+        state.cropAspect = null;
+        state.cropAspectKey = 'free';
+        updateCropRatioButtons();
+        updateToolButtonsUI();
+        syncUI();
+        render();
+      }
+
+      function exitCropMode(silent = false) {
+        if (state.tool !== 'crop') return;
+        state.tool = 'transform';
+        state.cropBox = null;
+        state.cropAspect = null;
+        state.cropAspectKey = 'free';
+        interaction.mode = null;
+        interaction.handle = null;
+        updateToolButtonsUI();
+        syncUI();
+        render();
+        if (!silent) showToast('Crop canceled');
+      }
+
+      function resetCropSelection() {
+        if (!state.image || state.tool !== 'crop') return;
+        const bounds = getImageWorldBounds();
+        state.cropAspect = null;
+        state.cropAspectKey = 'free';
+        state.cropBox = { x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h };
+        updateCropRatioButtons();
+        syncUI();
+        render();
+      }
+
+      function setCropAspect(key) {
+        if (!state.image || state.tool !== 'crop') return;
+        state.cropAspectKey = key;
+
+        if (key === 'free') {
+          state.cropAspect = null;
+        } else {
+          const [rw, rh] = key.split(':').map(Number);
+          const ratio = rw && rh ? rw / rh : null;
+          state.cropAspect = ratio;
+          if (ratio) {
+            const bounds = getImageWorldBounds();
+            const curCx = state.cropBox ? state.cropBox.x + state.cropBox.w / 2 : state.cx;
+            const curCy = state.cropBox ? state.cropBox.y + state.cropBox.h / 2 : state.cy;
+            let w = bounds.w;
+            let h = w / ratio;
+            if (h > bounds.h) {
+              h = bounds.h;
+              w = h * ratio;
+            }
+            const x = Math.max(bounds.x, Math.min(bounds.x + bounds.w - w, curCx - w / 2));
+            const y = Math.max(bounds.y, Math.min(bounds.y + bounds.h - h, curCy - h / 2));
+            state.cropBox = { x, y, w, h };
+          }
+        }
+        updateCropRatioButtons();
+        syncUI();
+        render();
+      }
+
+      function updateCropRatioButtons() {
+        document.querySelectorAll('.crop-ratio-btn').forEach((btn) => {
+          const active = btn.dataset.cropRatio === state.cropAspectKey;
+          btn.classList.toggle('bg-emerald-600', active);
+          btn.classList.toggle('text-white', active);
+          btn.classList.toggle('text-slate-400', !active && btn.parentElement.classList.contains('bg-studio-bg/90'));
+          btn.classList.toggle('bg-studio-surface', !active && !btn.parentElement.classList.contains('bg-studio-bg/90'));
+          btn.classList.toggle('text-slate-300', !active && !btn.parentElement.classList.contains('bg-studio-bg/90'));
+        });
+      }
+
+      function applyCropHandleDrag(worldX, worldY) {
+        const sb = interaction.startCrop;
+        const handle = interaction.handle;
+        if (!sb || !handle) return;
+
+        const bounds = getImageWorldBounds();
+        const minX = bounds.x;
+        const minY = bounds.y;
+        const maxX = bounds.x + bounds.w;
+        const maxY = bounds.y + bounds.h;
+
+        let left = sb.x;
+        let right = sb.x + sb.w;
+        let top = sb.y;
+        let bottom = sb.y + sb.h;
+
+        const targetRatio = state.cropAspect || (interaction.shiftPressed ? sb.w / sb.h : null);
+
+        if (!targetRatio) {
+          // Free unconstrained crop handle drag
+          if (handle.includes('w')) left = Math.max(minX, Math.min(worldX, right - MIN_DIM));
+          if (handle.includes('e')) right = Math.min(maxX, Math.max(worldX, left + MIN_DIM));
+          if (handle.includes('n')) top = Math.max(minY, Math.min(worldY, bottom - MIN_DIM));
+          if (handle.includes('s')) bottom = Math.min(maxY, Math.max(worldY, top + MIN_DIM));
+          state.cropBox = { x: left, y: top, w: right - left, h: bottom - top };
+          return;
+        }
+
+        // Aspect-ratio locked crop drag
+        const isCorner = handle.length === 2;
+        if (isCorner) {
+          const sx = handle.includes('e') ? 1 : -1;
+          const sy = handle.includes('s') ? 1 : -1;
+          const ax = sx === 1 ? left : right;
+          const ay = sy === 1 ? top : bottom;
+
+          const maxW = sx === 1 ? maxX - ax : ax - minX;
+          const maxH = sy === 1 ? maxY - ay : ay - minY;
+
+          const rawW = Math.max(MIN_DIM, sx * (worldX - ax));
+          const rawH = Math.max(MIN_DIM, sy * (worldY - ay));
+
+          let w = Math.max(rawW, rawH * targetRatio);
+          let h = w / targetRatio;
+
+          if (w > maxW) {
+            w = maxW;
+            h = w / targetRatio;
+          }
+          if (h > maxH) {
+            h = maxH;
+            w = h * targetRatio;
+          }
+          if (w < MIN_DIM) {
+            w = MIN_DIM;
+            h = w / targetRatio;
+          }
+          if (h < MIN_DIM) {
+            h = MIN_DIM;
+            w = h * targetRatio;
+          }
+
+          state.cropBox = {
+            x: sx === 1 ? ax : ax - w,
+            y: sy === 1 ? ay : ay - h,
+            w,
+            h,
+          };
+        } else if (handle === 'e' || handle === 'w') {
+          const sx = handle === 'e' ? 1 : -1;
+          const ax = sx === 1 ? left : right;
+          const cy = sb.y + sb.h / 2;
+          const maxW = sx === 1 ? maxX - ax : ax - minX;
+
+          let w = Math.max(MIN_DIM, Math.min(maxW, sx * (worldX - ax)));
+          let h = w / targetRatio;
+          if (h > bounds.h) {
+            h = bounds.h;
+            w = h * targetRatio;
+          }
+          if (h < MIN_DIM) {
+            h = MIN_DIM;
+            w = h * targetRatio;
+          }
+          const x = sx === 1 ? ax : ax - w;
+          const y = Math.max(minY, Math.min(maxY - h, cy - h / 2));
+          state.cropBox = { x, y, w, h };
+        } else {
+          const sy = handle === 's' ? 1 : -1;
+          const ay = sy === 1 ? top : bottom;
+          const cx = sb.x + sb.w / 2;
+          const maxH = sy === 1 ? maxY - ay : ay - minY;
+
+          let h = Math.max(MIN_DIM, Math.min(maxH, sy * (worldY - ay)));
+          let w = h * targetRatio;
+          if (w > bounds.w) {
+            w = bounds.w;
+            h = w / targetRatio;
+          }
+          if (w < MIN_DIM) {
+            w = MIN_DIM;
+            h = w / targetRatio;
+          }
+          const y = sy === 1 ? ay : ay - h;
+          const x = Math.max(minX, Math.min(maxX - w, cx - w / 2));
+          state.cropBox = { x, y, w, h };
+        }
+      }
+
+      /**
+       * Commits the active crop selection onto the transformed (stretched/squished) image.
+       */
+      function applyCrop(silent = false) {
+        if (!state.image || state.tool !== 'crop' || !state.cropBox) return;
+
+        const cb = state.cropBox;
+        let outW = Math.max(MIN_DIM, Math.round(cb.w));
+        let outH = Math.max(MIN_DIM, Math.round(cb.h));
+
+        let scaleDown = 1;
+        if (outW > MAX_DIM || outH > MAX_DIM) {
+          scaleDown = Math.min(MAX_DIM / outW, MAX_DIM / outH);
+          outW = Math.round(outW * scaleDown);
+          outH = Math.round(outH * scaleDown);
+        }
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = outW;
+        outCanvas.height = outH;
+        const octx = outCanvas.getContext('2d');
+
+        octx.imageSmoothingEnabled = state.smoothing;
+        if (state.smoothing && 'imageSmoothingQuality' in octx) {
+          octx.imageSmoothingQuality = 'high';
+        }
+
+        // Render the exact stretched, rotated, flipped image clipped to cropBox
+        octx.save();
+        octx.scale(scaleDown, scaleDown);
+        octx.translate(state.cx - cb.x, state.cy - cb.y);
+        octx.rotate(degToRad(state.rotation));
+        octx.scale(state.flipX ? -1 : 1, state.flipY ? -1 : 1);
+        octx.drawImage(state.image, -state.width / 2, -state.height / 2, state.width, state.height);
+        octx.restore();
+
+        // Update active image to the cropped result while keeping visual placement seamless
+        state.image = outCanvas;
+        state.origWidth = outW;
+        state.origHeight = outH;
+        state.cx = cb.x + cb.w / 2;
+        state.cy = cb.y + cb.h / 2;
+        state.width = outW;
+        state.height = outH;
+        state.rotation = 0;
+        state.flipX = false;
+        state.flipY = false;
+
+        // Exit crop mode back to Free Transform
+        state.tool = 'transform';
+        state.cropBox = null;
+        state.cropAspect = null;
+        state.cropAspectKey = 'free';
+        interaction.mode = null;
+        interaction.handle = null;
+
+        pushHistory();
+        updateToolButtonsUI();
+        syncUI();
+        render();
+
+        if (!silent) {
+          showToast(`Cropped image to ${outW} × ${outH} px`, 'success');
+        }
+      }
+
+      /* =====================================================================
+       * 10. POINTER, TOUCH (PINCH), WHEEL & KEYBOARD INTERACTIONS
+       * ===================================================================== */
+      function getCanvasPoint(e) {
+        const rect = els.canvas.getBoundingClientRect();
+        return {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        };
+      }
+
+      function updateCanvasCursor(sx, sy) {
+        if (!state.image) {
+          els.canvas.style.cursor = 'default';
+          return;
+        }
+
+        if (interaction.mode === 'pan') {
+          els.canvas.style.cursor = 'grabbing';
+          return;
+        }
+        if (state.tool === 'pan' || interaction.spacePressed) {
+          els.canvas.style.cursor = 'grab';
+          return;
+        }
+        if (interaction.mode === 'rotate') {
+          els.canvas.style.cursor = 'grabbing';
+          return;
+        }
+        if (interaction.mode === 'move') {
+          els.canvas.style.cursor = 'move';
+          return;
+        }
+        if (interaction.mode === 'drag-handle') {
+          els.canvas.style.cursor = getCursorForHandle(interaction.handle);
+          return;
+        }
+        if (interaction.mode === 'crop-handle') {
+          els.canvas.style.cursor = getCursorForHandle(interaction.handle, 0);
+          return;
+        }
+        if (interaction.mode === 'crop-move') {
+          els.canvas.style.cursor = 'move';
+          return;
+        }
+
+        if (state.tool === 'crop') {
+          const cropHit = hitTestCrop(sx, sy, false);
+          interaction.hoverTarget = cropHit;
+          if (!cropHit) {
+            els.canvas.style.cursor = 'default';
+          } else if (cropHit.type === 'crop-handle') {
+            els.canvas.style.cursor = getCursorForHandle(cropHit.id, 0);
+          } else {
+            els.canvas.style.cursor = 'move';
+          }
+          return;
+        }
+
+        const hit = hitTest(sx, sy, false);
+        interaction.hoverTarget = hit;
+
+        if (!hit) {
+          els.canvas.style.cursor = 'default';
+        } else if (hit.type === 'rotate') {
+          els.canvas.style.cursor = 'grab';
+        } else if (hit.type === 'handle') {
+          els.canvas.style.cursor = getCursorForHandle(hit.id);
+        } else if (hit.type === 'body') {
+          els.canvas.style.cursor = 'move';
+        }
+      }
+
+      els.canvas.addEventListener('pointerdown', (e) => {
+        if (!state.image) return;
+        els.canvas.setPointerCapture(e.pointerId);
+
+        const pt = getCanvasPoint(e);
+        interaction.activePointers.set(e.pointerId, pt);
+        interaction.shiftPressed = e.shiftKey;
+        interaction.altPressed = e.altKey;
+        interaction.lastPointer = pt;
+
+        // Multi-touch Pinch-to-Zoom & Two-Finger Pan
+        if (interaction.activePointers.size === 2) {
+          const pts = Array.from(interaction.activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+
+          // If user had just started a transform with 1 finger before placing 2nd finger, restore clean start
+          if (interaction.dirty && interaction.startTransform) {
+            applySnapshot(interaction.startTransform);
+            interaction.dirty = false;
+          }
+
+          interaction.mode = 'pinch';
+          interaction.handle = null;
+          interaction.pinchStart = {
+            dist: Math.max(1, dist),
+            zoom: state.zoom,
+            midWorld: screenToWorld(mid.x, mid.y),
+          };
+          render();
+          return;
+        }
+
+        // Middle mouse button, Spacebar, or Hand tool -> Pan
+        if (e.button === 1 || interaction.spacePressed || state.tool === 'pan') {
+          interaction.mode = 'pan';
+          interaction.startPointer = pt;
+          interaction.startPan = { x: state.panX, y: state.panY };
+          updateCanvasCursor(pt.x, pt.y);
+          return;
+        }
+
+        if (e.button !== 0) return;
+
+        const isTouch = e.pointerType === 'touch';
+        interaction.startPointer = pt;
+        interaction.startWorld = screenToWorld(pt.x, pt.y);
+        interaction.dirty = false;
+
+        // Crop Mode Pointer Handling
+        if (state.tool === 'crop' && state.cropBox) {
+          const cropHit = hitTestCrop(pt.x, pt.y, isTouch);
+          interaction.startCrop = { ...state.cropBox };
+
+          if (cropHit?.type === 'crop-handle') {
+            interaction.mode = 'crop-handle';
+            interaction.handle = cropHit.id;
+          } else if (cropHit?.type === 'crop-body') {
+            interaction.mode = 'crop-move';
+            interaction.handle = null;
+          } else {
+            // Dragging outside the crop box pans the viewport
+            interaction.mode = 'pan';
+            interaction.startPan = { x: state.panX, y: state.panY };
+          }
+          updateCanvasCursor(pt.x, pt.y);
+          render();
+          return;
+        }
+
+        const hit = hitTest(pt.x, pt.y, isTouch);
+        interaction.startTransform = getTransformSnapshot();
+
+        if (hit?.type === 'rotate') {
+          interaction.mode = 'rotate';
+          interaction.handle = 'rotate';
+        } else if (hit?.type === 'handle') {
+          interaction.mode = 'drag-handle';
+          interaction.handle = hit.id;
+        } else if (hit?.type === 'body') {
+          interaction.mode = 'move';
+          interaction.handle = null;
+        } else {
+          // Clicking empty area outside image pans gently
+          interaction.mode = 'pan';
+          interaction.startPan = { x: state.panX, y: state.panY };
+        }
+
+        updateCanvasCursor(pt.x, pt.y);
+        render();
+      });
+
+      els.canvas.addEventListener('pointermove', (e) => {
+        if (!state.image) return;
+        const pt = getCanvasPoint(e);
+        interaction.lastPointer = pt;
+        interaction.shiftPressed = e.shiftKey;
+        interaction.altPressed = e.altKey;
+
+        if (interaction.activePointers.has(e.pointerId)) {
+          interaction.activePointers.set(e.pointerId, pt);
+        }
+
+        // Handle 2-finger pinch zoom & pan
+        if (interaction.mode === 'pinch' && interaction.activePointers.size === 2 && interaction.pinchStart) {
+          const pts = Array.from(interaction.activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+
+          const scaleRatio = dist / interaction.pinchStart.dist;
+          state.zoom = Math.max(0.04, Math.min(20, interaction.pinchStart.zoom * scaleRatio));
+          state.panX = mid.x - interaction.pinchStart.midWorld.x * state.zoom;
+          state.panY = mid.y - interaction.pinchStart.midWorld.y * state.zoom;
+          updateZoomLabel();
+          render();
+          return;
+        }
+
+        if (!interaction.mode) {
+          const prevHover = interaction.hoverTarget?.id;
+          updateCanvasCursor(pt.x, pt.y);
+          if (prevHover !== interaction.hoverTarget?.id) {
+            render();
+          }
+          return;
+        }
+
+        if (interaction.mode === 'pan') {
+          state.panX = interaction.startPan.x + (pt.x - interaction.startPointer.x);
+          state.panY = interaction.startPan.y + (pt.y - interaction.startPointer.y);
+          render();
+          return;
+        }
+
+        const worldPt = screenToWorld(pt.x, pt.y);
+
+        if (interaction.mode === 'crop-handle') {
+          applyCropHandleDrag(worldPt.x, worldPt.y);
+          syncUI();
+          render();
+          return;
+        }
+
+        if (interaction.mode === 'crop-move' && interaction.startCrop) {
+          const bounds = getImageWorldBounds();
+          const dx = worldPt.x - interaction.startWorld.x;
+          const dy = worldPt.y - interaction.startWorld.y;
+          const nx = Math.max(bounds.x, Math.min(bounds.x + bounds.w - interaction.startCrop.w, interaction.startCrop.x + dx));
+          const ny = Math.max(bounds.y, Math.min(bounds.y + bounds.h - interaction.startCrop.h, interaction.startCrop.y + dy));
+          state.cropBox = {
+            x: nx,
+            y: ny,
+            w: interaction.startCrop.w,
+            h: interaction.startCrop.h,
+          };
+          syncUI();
+          render();
+          return;
+        }
+
+        if (interaction.mode === 'move') {
+          const dx = worldPt.x - interaction.startWorld.x;
+          const dy = worldPt.y - interaction.startWorld.y;
+          state.cx = interaction.startTransform.cx + dx;
+          state.cy = interaction.startTransform.cy + dy;
+          interaction.dirty = true;
+          render();
+        } else if (interaction.mode === 'drag-handle') {
+          applyHandleDrag(worldPt.x, worldPt.y);
+          interaction.dirty = true;
+          syncUI();
+          render();
+        } else if (interaction.mode === 'rotate') {
+          const centerScreen = worldToScreen(state.cx, state.cy);
+          const angleRad = Math.atan2(pt.y - centerScreen.y, pt.x - centerScreen.x);
+          let angleDeg = (angleRad * 180) / Math.PI + 90;
+          if (e.shiftKey) {
+            angleDeg = Math.round(angleDeg / 15) * 15;
+          }
+          state.rotation = normalizeAngle(angleDeg);
+          interaction.dirty = true;
+          syncUI();
+          render();
+        }
+      });
+
+      function endPointer(e) {
+        interaction.activePointers.delete(e.pointerId);
+
+        if (interaction.mode === 'pinch' && interaction.activePointers.size < 2) {
+          interaction.mode = null;
+          interaction.pinchStart = null;
+          render();
+          return;
+        }
+
+        if (interaction.activePointers.size === 0) {
+          if (interaction.dirty) {
+            pushHistory();
+          }
+          interaction.mode = null;
+          interaction.handle = null;
+          interaction.dirty = false;
+          const pt = getCanvasPoint(e);
+          updateCanvasCursor(pt.x, pt.y);
+          render();
+        }
+      }
+
+      els.canvas.addEventListener('pointerup', endPointer);
+      els.canvas.addEventListener('pointercancel', endPointer);
+
+      // Mouse Wheel Zoom
+      els.canvas.addEventListener(
+        'wheel',
+        (e) => {
+          if (!state.image) return;
+          e.preventDefault();
+          const pt = getCanvasPoint(e);
+          const zoomFactor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+          zoomAt(zoomFactor, pt.x, pt.y);
+        },
+        { passive: false }
+      );
+
+      /* =====================================================================
+       * 11. UI SYNCHRONIZATION & INSPECTOR CONTROLS
+       * ===================================================================== */
+      function syncUI() {
+        if (!state.image) return;
+
+        const wPx = Math.round(state.width);
+        const hPx = Math.round(state.height);
+        const wPct = Math.round((state.width / state.origWidth) * 100);
+        const hPct = Math.round((state.height / state.origHeight) * 100);
+        const rot = Math.round(state.rotation * 10) / 10;
+        const isCrop = state.tool === 'crop' && state.cropBox;
+
+        // Avoid clobbering an input currently being typed into
+        const active = document.activeElement;
+        if (active !== els.inputWidthPx) els.inputWidthPx.value = wPx;
+        if (active !== els.inputHeightPx) els.inputHeightPx.value = hPx;
+        if (active !== els.topInputW) els.topInputW.value = wPx;
+        if (active !== els.topInputH) els.topInputH.value = hPx;
+        if (active !== els.inputWidthPct) els.inputWidthPct.value = wPct;
+        if (active !== els.inputHeightPct) els.inputHeightPct.value = hPct;
+        if (active !== els.inputRotation) els.inputRotation.value = rot;
+        if (active !== els.topInputRot) els.topInputRot.value = rot;
+
+        els.sliderWidthPct.value = Math.max(10, Math.min(300, wPct));
+        els.sliderHeightPct.value = Math.max(10, Math.min(300, hPct));
+        els.sliderRotation.value = Math.max(-180, Math.min(180, rot));
+
+        // Labels & Badges
+        els.infoFileName.textContent = state.fileName;
+        els.infoOrigDims.textContent = `${state.origWidth} × ${state.origHeight} px`;
+        els.infoStretchBadge.textContent = `${wPct}% × ${hPct}%`;
+
+        // Crop UI visibility & numeric readouts
+        els.cropActionBar.classList.toggle('hidden', !isCrop);
+        els.cropInspectorSection.classList.toggle('hidden', !isCrop);
+        els.transformControlsWrap.classList.toggle('opacity-35', Boolean(isCrop));
+        els.transformControlsWrap.classList.toggle('pointer-events-none', Boolean(isCrop));
+        els.topQuickBar.classList.toggle('opacity-40', Boolean(isCrop));
+        els.topQuickBar.classList.toggle('pointer-events-none', Boolean(isCrop));
+        els.mobileQuickBar.classList.toggle('hidden', Boolean(isCrop));
+
+        if (isCrop) {
+          const bounds = getImageWorldBounds();
+          const cwPx = Math.round(state.cropBox.w);
+          const chPx = Math.round(state.cropBox.h);
+          const cxOff = Math.max(0, Math.round(state.cropBox.x - bounds.x));
+          const cyOff = Math.max(0, Math.round(state.cropBox.y - bounds.y));
+
+          if (active !== els.inputCropW) els.inputCropW.value = cwPx;
+          if (active !== els.inputCropH) els.inputCropH.value = chPx;
+          if (active !== els.inputCropX) els.inputCropX.value = cxOff;
+          if (active !== els.inputCropY) els.inputCropY.value = cyOff;
+
+          els.cropBarDims.textContent = `${cwPx} × ${chPx} px`;
+          els.statusDims.textContent = `Crop: ${cwPx} × ${chPx} px`;
+          els.statusHintPrimary.textContent = 'Drag brackets to crop';
+          els.statusHintExtra.innerHTML = '<kbd class="text-slate-300 font-mono">Enter</kbd> apply • <kbd class="text-slate-300 font-mono">Esc</kbd> cancel • <kbd class="text-slate-300 font-mono">Shift</kbd> lock ratio';
+        } else {
+          els.statusDims.textContent = `${wPx} × ${hPx} px (${wPct}% × ${hPct}%)`;
+          els.statusHintPrimary.textContent = 'Drag edges to stretch';
+          els.statusHintExtra.innerHTML = '<kbd class="text-slate-300 font-mono">Shift</kbd> lock ratio • <kbd class="text-slate-300 font-mono">Alt</kbd> center • <kbd class="text-slate-300 font-mono">C</kbd> crop • <kbd class="text-slate-300 font-mono">Space</kbd> pan';
+          els.mobDimsLabel.textContent = `${wPx} × ${hPx}`;
+        }
+
+        updateLockUI();
+      }
+
+      function updateLockUI() {
+        if (state.lockAspect) {
+          els.iconTopLockOpen.classList.add('hidden');
+          els.iconTopLockClosed.classList.remove('hidden');
+          els.btnTopLock.classList.add('bg-blue-500/15', 'border-blue-500/40');
+          els.lockStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-blue-400';
+          els.lockStatusText.textContent = 'Ratio Locked';
+          els.btnInspectorLock.classList.add('border-blue-500/50', 'text-blue-300', 'bg-blue-500/10');
+          els.mobBtnLock.classList.add('text-blue-400', 'bg-blue-500/15');
+        } else {
+          els.iconTopLockOpen.classList.remove('hidden');
+          els.iconTopLockClosed.classList.add('hidden');
+          els.btnTopLock.classList.remove('bg-blue-500/15', 'border-blue-500/40');
+          els.lockStatusDot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+          els.lockStatusText.textContent = 'Free Stretch';
+          els.btnInspectorLock.classList.remove('border-blue-500/50', 'text-blue-300', 'bg-blue-500/10');
+          els.mobBtnLock.classList.remove('text-blue-400', 'bg-blue-500/15');
+        }
+      }
+
+      function toggleAspectLock() {
+        state.lockAspect = !state.lockAspect;
+        updateLockUI();
+        showToast(state.lockAspect ? 'Aspect Ratio Locked' : 'Free Stretch Enabled (Width & Height Independent)');
+      }
+
+      function setWidthPx(val, commit = false) {
+        if (!state.image || !Number.isFinite(val) || val < MIN_DIM) return;
+        const clamped = clampDim(val);
+        if (state.lockAspect && state.width > 0) {
+          const ratio = state.height / state.width;
+          state.width = clamped;
+          state.height = clampDim(clamped * ratio);
+        } else {
+          state.width = clamped;
+        }
+        syncUI();
+        render();
+        if (commit) pushHistory();
+      }
+
+      function setHeightPx(val, commit = false) {
+        if (!state.image || !Number.isFinite(val) || val < MIN_DIM) return;
+        const clamped = clampDim(val);
+        if (state.lockAspect && state.height > 0) {
+          const ratio = state.width / state.height;
+          state.height = clamped;
+          state.width = clampDim(clamped * ratio);
+        } else {
+          state.height = clamped;
+        }
+        syncUI();
+        render();
+        if (commit) pushHistory();
+      }
+
+      function setWidthPct(pct, commit = false) {
+        if (!state.image || !Number.isFinite(pct) || pct <= 0) return;
+        setWidthPx((state.origWidth * pct) / 100, commit);
+      }
+
+      function setHeightPct(pct, commit = false) {
+        if (!state.image || !Number.isFinite(pct) || pct <= 0) return;
+        setHeightPx((state.origHeight * pct) / 100, commit);
+      }
+
+      function setRotation(deg, commit = false) {
+        if (!state.image || !Number.isFinite(deg)) return;
+        state.rotation = normalizeAngle(deg);
+        syncUI();
+        render();
+        if (commit) pushHistory();
+      }
+
+      function applyPreset(preset) {
+        if (!state.image) return;
+        if (preset === 'original') {
+          state.width = state.origWidth;
+          state.height = state.origHeight;
+        } else {
+          const [rw, rh] = preset.split(':').map(Number);
+          if (!rw || !rh) return;
+          // Preserve approximate visual area while stretching/squishing to target aspect ratio
+          const area = state.width * state.height;
+          const targetRatio = rw / rh;
+          state.width = clampDim(Math.sqrt(area * targetRatio));
+          state.height = clampDim(state.width / targetRatio);
+        }
+        syncUI();
+        render();
+        pushHistory();
+      }
+
+      function resetTransform() {
+        if (!state.image) return;
+        if (state.tool === 'crop') {
+          exitCropMode(true);
+        }
+        state.image = state.masterImage || state.image;
+        state.origWidth = state.masterOrigWidth || state.origWidth;
+        state.origHeight = state.masterOrigHeight || state.origHeight;
+        state.cx = 0;
+        state.cy = 0;
+        state.width = state.origWidth;
+        state.height = state.origHeight;
+        state.rotation = 0;
+        state.flipX = false;
+        state.flipY = false;
+        fitToScreen();
+        syncUI();
+        pushHistory();
+        showToast('Reset to original imported image');
+      }
+
+      function updateToolButtonsUI() {
+        const blueActive = ['bg-blue-600/20', 'text-blue-400', 'border-blue-500/40'];
+        const emeraldActive = ['bg-emerald-600/20', 'text-emerald-400', 'border-emerald-500/40'];
+        const idleClasses = ['text-slate-400', 'hover:text-white', 'hover:bg-studio-hover', 'border-transparent'];
+
+        [els.toolTransform, els.toolPan, els.toolCrop].forEach((btn) => {
+          btn.classList.remove(...blueActive, ...emeraldActive, ...idleClasses);
+        });
+
+        if (state.tool === 'transform') {
+          els.toolTransform.classList.add(...blueActive);
+          els.toolPan.classList.add(...idleClasses);
+          els.toolCrop.classList.add(...idleClasses);
+        } else if (state.tool === 'pan') {
+          els.toolTransform.classList.add(...idleClasses);
+          els.toolPan.classList.add(...blueActive);
+          els.toolCrop.classList.add(...idleClasses);
+        } else if (state.tool === 'crop') {
+          els.toolTransform.classList.add(...idleClasses);
+          els.toolPan.classList.add(...idleClasses);
+          els.toolCrop.classList.add(...emeraldActive);
+        }
+
+        // Highlight top header Crop button when active
+        const isCrop = state.tool === 'crop';
+        els.btnTopCrop.classList.toggle('bg-emerald-600/20', isCrop);
+        els.btnTopCrop.classList.toggle('border-emerald-500/50', isCrop);
+        els.btnTopCrop.classList.toggle('text-emerald-300', isCrop);
+        els.btnTopCrop.classList.toggle('bg-studio-surface', !isCrop);
+        els.btnTopCrop.classList.toggle('border-studio-border', !isCrop);
+        els.btnTopCrop.classList.toggle('text-slate-200', !isCrop);
+      }
+
+      function setTool(toolName) {
+        if (toolName === 'crop') {
+          if (!state.image) return;
+          if (state.tool === 'crop') {
+            exitCropMode();
+          } else {
+            enterCropMode();
+          }
+          return;
+        }
+        if (state.tool === 'crop') {
+          exitCropMode(true);
+        }
+        state.tool = toolName;
+        updateToolButtonsUI();
+        updateCanvasCursor(interaction.lastPointer.x, interaction.lastPointer.y);
+      }
+
+      /* =====================================================================
+       * 12. EXPORT ENGINE (EXACT PIXEL DIMENSIONS, FORMAT & QUALITY)
+       * ===================================================================== */
+      /**
+       * Renders the transformed image onto a fresh canvas at exact output resolution.
+       */
+      function renderExportCanvas() {
+        const w = Math.max(1, Math.round(state.width));
+        const h = Math.max(1, Math.round(state.height));
+        const rad = degToRad(state.rotation);
+
+        let outW = w;
+        let outH = h;
+
+        // If rotated, expand canvas cleanly to fit full rotated corners
+        if (Math.abs(state.rotation) > 0.01) {
+          outW = Math.max(1, Math.ceil(Math.abs(w * Math.cos(rad)) + Math.abs(h * Math.sin(rad))));
+          outH = Math.max(1, Math.ceil(Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad))));
+        }
+
+        // Guard against extreme browser canvas memory limits
+        const maxSafe = 8192;
+        let scaleDown = 1;
+        if (outW > maxSafe || outH > maxSafe) {
+          scaleDown = Math.min(maxSafe / outW, maxSafe / outH);
+          outW = Math.round(outW * scaleDown);
+          outH = Math.round(outH * scaleDown);
+        }
+
+        const outCanvas = document.createElement('canvas');
+        outCanvas.width = outW;
+        outCanvas.height = outH;
+        const octx = outCanvas.getContext('2d');
+
+        // Fill matte background for JPEG (no alpha channel)
+        if (state.exportFormat === 'image/jpeg') {
+          octx.fillStyle = state.exportMatte;
+          octx.fillRect(0, 0, outW, outH);
+        }
+
+        octx.imageSmoothingEnabled = state.smoothing;
+        if (state.smoothing && 'imageSmoothingQuality' in octx) {
+          octx.imageSmoothingQuality = 'high';
+        }
+
+        octx.save();
+        octx.translate(outW / 2, outH / 2);
+        octx.rotate(rad);
+        octx.scale(state.flipX ? -1 : 1, state.flipY ? -1 : 1);
+        octx.drawImage(state.image, (-w * scaleDown) / 2, (-h * scaleDown) / 2, w * scaleDown, h * scaleDown);
+        octx.restore();
+
+        return outCanvas;
+      }
+
+      function updateExportPreview() {
+        if (!state.image) return;
+        const outCanvas = renderExportCanvas();
+        const prev = els.exportPreviewCanvas;
+
+        // Fit preview cleanly inside modal box
+        const maxPreviewW = 420;
+        const maxPreviewH = 160;
+        const ratio = Math.min(maxPreviewW / outCanvas.width, maxPreviewH / outCanvas.height, 1);
+        prev.width = Math.max(1, Math.round(outCanvas.width * ratio));
+        prev.height = Math.max(1, Math.round(outCanvas.height * ratio));
+
+        const pctx = prev.getContext('2d');
+        pctx.clearRect(0, 0, prev.width, prev.height);
+        pctx.imageSmoothingEnabled = state.smoothing;
+        pctx.drawImage(outCanvas, 0, 0, prev.width, prev.height);
+
+        els.exportDimBadge.textContent = `${outCanvas.width} × ${outCanvas.height} px`;
+      }
+
+      function openExportModal() {
+        if (!state.image) return;
+        if (state.tool === 'crop') {
+          applyCrop(true);
+        }
+        const w = Math.round(state.width);
+        const h = Math.round(state.height);
+        els.exportFileName.value = `${state.fileName}-${w}x${h}`;
+        els.exportModal.classList.remove('hidden');
+        updateExportPreview();
+      }
+
+      function closeExportModal() {
+        els.exportModal.classList.add('hidden');
+      }
+
+      function getExtensionForMime(mime) {
+        if (mime === 'image/jpeg') return 'jpg';
+        if (mime === 'image/webp') return 'webp';
+        return 'png';
+      }
+
+      function downloadExportedImage() {
+        if (!state.image) return;
+        try {
+          const outCanvas = renderExportCanvas();
+          const mime = state.exportFormat;
+          const quality = mime === 'image/png' ? undefined : state.exportQuality;
+          const ext = getExtensionForMime(mime);
+          const cleanName = (els.exportFileName.value.trim() || 'transformed-image').replace(/[<>:"/\\|?*]+/g, '-');
+          const fullName = `${cleanName}.${ext}`;
+
+          if (outCanvas.toBlob) {
+            outCanvas.toBlob(
+              (blob) => {
+                if (!blob) {
+                  showToast('Export failed — image may be too large.', 'error');
+                  return;
+                }
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fullName;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1500);
+                closeExportModal();
+                showToast(`Exported ${fullName} (${outCanvas.width} × ${outCanvas.height} px)`, 'success');
+              },
+              mime,
+              quality
+            );
+          } else {
+            const dataUrl = outCanvas.toDataURL(mime, quality);
+            const a = document.createElement('a');
+            a.href = dataUrl;
+            a.download = fullName;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            closeExportModal();
+            showToast(`Exported ${fullName}`, 'success');
+          }
+        } catch (err) {
+          showToast('Export error: ' + err.message, 'error');
+        }
+      }
+
+      async function copyExportedImage() {
+        if (!state.image) return;
+        try {
+          const outCanvas = renderExportCanvas();
+          if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+            showToast('Clipboard image copy is not supported in this browser — use Download.', 'error');
+            return;
+          }
+          outCanvas.toBlob(async (blob) => {
+            if (!blob) {
+              showToast('Could not prepare image for clipboard.', 'error');
+              return;
+            }
+            try {
+              await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+              showToast('Transformed image copied to clipboard!', 'success');
+            } catch {
+              showToast('Clipboard permission blocked in this frame — use Download instead.', 'error');
+            }
+          }, 'image/png');
+        } catch {
+          showToast('Could not copy image to clipboard.', 'error');
+        }
+      }
+
+      /* =====================================================================
+       * 13. EVENT LISTENERS (IMPORT, DROP, PASTE, CONTROLS, SHORTCUTS)
+       * ===================================================================== */
+      // Import triggers
+      [els.btnImportTop, els.btnEmptyUpload].forEach((btn) =>
+        btn.addEventListener('click', () => els.fileInput.click())
+      );
+
+      els.fileInput.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          handleFile(e.target.files[0]);
+        }
+        e.target.value = '';
+      });
+
+      els.btnLoadSample.addEventListener('click', loadSampleImage);
+
+      // Drag and drop anywhere on window
+      let dragDepth = 0;
+      window.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        dragDepth++;
+        els.dropOverlay.classList.remove('hidden');
+      });
+      window.addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+      window.addEventListener('dragleave', (e) => {
+        e.preventDefault();
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) els.dropOverlay.classList.add('hidden');
+      });
+      window.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dragDepth = 0;
+        els.dropOverlay.classList.add('hidden');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) handleFile(file);
+      });
+
+      // Clipboard Paste (Ctrl+V / Cmd+V)
+      window.addEventListener('paste', (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+              handleFile(file);
+              e.preventDefault();
+              break;
+            }
+          }
+        }
+      });
+
+      // Undo / Redo buttons
+      els.btnUndo.addEventListener('click', undo);
+      els.btnRedo.addEventListener('click', redo);
+
+      // Zoom & Fit buttons
+      els.btnZoomIn.addEventListener('click', () => zoomAt(1.25));
+      els.btnZoomOut.addEventListener('click', () => zoomAt(1 / 1.25));
+      [els.btnZoomFit, els.railFit, els.mobBtnFit].forEach((btn) =>
+        btn.addEventListener('click', fitToScreen)
+      );
+
+      // Tool Rail & Crop Mode triggers
+      els.toolTransform.addEventListener('click', () => setTool('transform'));
+      els.toolPan.addEventListener('click', () => setTool('pan'));
+      els.toolCrop.addEventListener('click', () => setTool('crop'));
+      els.btnTopCrop.addEventListener('click', () => setTool('crop'));
+      els.mobBtnCrop.addEventListener('click', () => setTool('crop'));
+      els.btnInspectorEnterCrop.addEventListener('click', () => {
+        closeInspectorDrawer();
+        enterCropMode();
+      });
+
+      // Crop Action Bar & Inspector Crop Buttons
+      [els.btnCropApply, els.btnInspectorCropApply].forEach((b) =>
+        b.addEventListener('click', () => applyCrop(false))
+      );
+      [els.btnCropCancel, els.btnInspectorCropCancel].forEach((b) =>
+        b.addEventListener('click', () => exitCropMode(false))
+      );
+      [els.btnCropResetBox, els.btnInspectorCropReset].forEach((b) =>
+        b.addEventListener('click', resetCropSelection)
+      );
+
+      document.querySelectorAll('.crop-ratio-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setCropAspect(btn.dataset.cropRatio));
+      });
+
+      // Crop Numeric Inputs (W, H, Offset X, Offset Y)
+      function updateCropFromInputs(changedField) {
+        if (!state.image || state.tool !== 'crop' || !state.cropBox) return;
+        const bounds = getImageWorldBounds();
+        let w = parseFloat(els.inputCropW.value);
+        let h = parseFloat(els.inputCropH.value);
+        let ox = parseFloat(els.inputCropX.value);
+        let oy = parseFloat(els.inputCropY.value);
+
+        if (!Number.isFinite(w)) w = state.cropBox.w;
+        if (!Number.isFinite(h)) h = state.cropBox.h;
+        if (!Number.isFinite(ox)) ox = state.cropBox.x - bounds.x;
+        if (!Number.isFinite(oy)) oy = state.cropBox.y - bounds.y;
+
+        w = Math.max(MIN_DIM, Math.min(bounds.w, w));
+        h = Math.max(MIN_DIM, Math.min(bounds.h, h));
+
+        if (state.cropAspect) {
+          if (changedField === 'w') {
+            h = w / state.cropAspect;
+            if (h > bounds.h) {
+              h = bounds.h;
+              w = h * state.cropAspect;
+            }
+          } else if (changedField === 'h') {
+            w = h * state.cropAspect;
+            if (w > bounds.w) {
+              w = bounds.w;
+              h = w / state.cropAspect;
+            }
+          }
+        }
+
+        ox = Math.max(0, Math.min(bounds.w - w, ox));
+        oy = Math.max(0, Math.min(bounds.h - h, oy));
+
+        state.cropBox = { x: bounds.x + ox, y: bounds.y + oy, w, h };
+        syncUI();
+        render();
+      }
+
+      [
+        [els.inputCropW, 'w'],
+        [els.inputCropH, 'h'],
+        [els.inputCropX, 'x'],
+        [els.inputCropY, 'y'],
+      ].forEach(([inputEl, field]) => {
+        inputEl.addEventListener('change', () => updateCropFromInputs(field));
+        inputEl.addEventListener('blur', () => syncUI());
+      });
+
+      // Aspect Lock toggles
+      [els.btnTopLock, els.btnInspectorLock, els.mobBtnLock].forEach((btn) =>
+        btn.addEventListener('click', toggleAspectLock)
+      );
+
+      // Flip & Rotate 90
+      const doFlipH = () => {
+        if (!state.image) return;
+        state.flipX = !state.flipX;
+        render();
+        pushHistory();
+      };
+      const doFlipV = () => {
+        if (!state.image) return;
+        state.flipY = !state.flipY;
+        render();
+        pushHistory();
+      };
+      [els.railFlipH, els.btnFlipH].forEach((b) => b.addEventListener('click', doFlipH));
+      [els.railFlipV, els.btnFlipV].forEach((b) => b.addEventListener('click', doFlipV));
+
+      els.railRotate90.addEventListener('click', () => {
+        if (!state.image) return;
+        setRotation(state.rotation + 90, true);
+      });
+
+      // Compare Original (hold pointer down on eye icon)
+      const startCompare = () => {
+        if (!state.image) return;
+        state.compareOriginal = true;
+        els.compareBadge.classList.remove('hidden');
+        render();
+      };
+      const endCompare = () => {
+        if (!state.compareOriginal) return;
+        state.compareOriginal = false;
+        els.compareBadge.classList.add('hidden');
+        render();
+      };
+      els.railCompare.addEventListener('pointerdown', startCompare);
+      window.addEventListener('pointerup', endCompare);
+      els.railCompare.addEventListener('pointerleave', endCompare);
+
+      // Reset buttons
+      [els.railReset, els.btnInspectorReset, els.mobBtnReset].forEach((b) =>
+        b.addEventListener('click', resetTransform)
+      );
+
+      // Width & Height numeric inputs (Top Bar & Inspector)
+      function bindNumericInput(inputEl, onLive, onCommit) {
+        inputEl.addEventListener('input', () => {
+          const v = parseFloat(inputEl.value);
+          if (Number.isFinite(v)) onLive(v);
+        });
+        inputEl.addEventListener('change', () => {
+          const v = parseFloat(inputEl.value);
+          if (Number.isFinite(v)) {
+            onCommit(v);
+          } else {
+            syncUI();
+          }
+        });
+        inputEl.addEventListener('blur', () => syncUI());
+      }
+
+      bindNumericInput(els.inputWidthPx, (v) => setWidthPx(v, false), (v) => setWidthPx(v, true));
+      bindNumericInput(els.topInputW, (v) => setWidthPx(v, false), (v) => setWidthPx(v, true));
+      bindNumericInput(els.inputHeightPx, (v) => setHeightPx(v, false), (v) => setHeightPx(v, true));
+      bindNumericInput(els.topInputH, (v) => setHeightPx(v, false), (v) => setHeightPx(v, true));
+      bindNumericInput(els.inputWidthPct, (v) => setWidthPct(v, false), (v) => setWidthPct(v, true));
+      bindNumericInput(els.inputHeightPct, (v) => setHeightPct(v, false), (v) => setHeightPct(v, true));
+      bindNumericInput(els.inputRotation, (v) => setRotation(v, false), (v) => setRotation(v, true));
+      bindNumericInput(els.topInputRot, (v) => setRotation(v, false), (v) => setRotation(v, true));
+
+      // Sliders (live on input, push history on change/release)
+      els.sliderWidthPct.addEventListener('input', (e) => setWidthPct(parseFloat(e.target.value), false));
+      els.sliderWidthPct.addEventListener('change', () => pushHistory());
+
+      els.sliderHeightPct.addEventListener('input', (e) => setHeightPct(parseFloat(e.target.value), false));
+      els.sliderHeightPct.addEventListener('change', () => pushHistory());
+
+      els.sliderRotation.addEventListener('input', (e) => setRotation(parseFloat(e.target.value), false));
+      els.sliderRotation.addEventListener('change', () => pushHistory());
+
+      els.btnResetRot.addEventListener('click', () => setRotation(0, true));
+
+      // Stretch Presets
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+      });
+
+      // Interpolation Toggle
+      els.btnSmoothOn.addEventListener('click', () => {
+        state.smoothing = true;
+        els.btnSmoothOn.className = 'px-2 py-1 rounded-md bg-blue-600 text-white font-medium transition';
+        els.btnSmoothOff.className = 'px-2 py-1 rounded-md text-slate-400 hover:text-white font-medium transition';
+        render();
+      });
+      els.btnSmoothOff.addEventListener('click', () => {
+        state.smoothing = false;
+        els.btnSmoothOff.className = 'px-2 py-1 rounded-md bg-blue-600 text-white font-medium transition';
+        els.btnSmoothOn.className = 'px-2 py-1 rounded-md text-slate-400 hover:text-white font-medium transition';
+        render();
+      });
+
+      // Backdrop Selector
+      document.querySelectorAll('.bg-mode-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.backdrop = btn.dataset.bg;
+          document.querySelectorAll('.bg-mode-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? 'bg-mode-btn px-2 py-1 rounded-md bg-studio-surface text-white font-medium transition'
+              : 'bg-mode-btn px-2 py-1 rounded-md text-slate-400 hover:text-white font-medium transition';
+          });
+          render();
+        });
+      });
+
+      // Mobile Inspector Drawer
+      function openInspectorDrawer() {
+        els.inspectorPanel.classList.remove('translate-x-full');
+        els.inspectorBackdrop.classList.remove('hidden');
+      }
+      function closeInspectorDrawer() {
+        els.inspectorPanel.classList.add('translate-x-full');
+        els.inspectorBackdrop.classList.add('hidden');
+      }
+      els.btnToggleInspector.addEventListener('click', openInspectorDrawer);
+      els.btnCloseInspector.addEventListener('click', closeInspectorDrawer);
+      els.inspectorBackdrop.addEventListener('click', closeInspectorDrawer);
+
+      // Export Modal Events
+      [els.btnExportOpen, els.btnInspectorExport].forEach((b) =>
+        b.addEventListener('click', () => {
+          closeInspectorDrawer();
+          openExportModal();
+        })
+      );
+      [els.btnExportClose, els.exportModalBackdrop].forEach((b) =>
+        b.addEventListener('click', closeExportModal)
+      );
+
+      document.querySelectorAll('.format-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.exportFormat = btn.dataset.format;
+          els.exportExtLabel.textContent = `.${getExtensionForMime(state.exportFormat)}`;
+
+          document.querySelectorAll('.format-btn').forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? 'format-btn py-2 rounded-xl border text-xs font-semibold transition bg-blue-600/20 border-blue-500 text-blue-300'
+              : 'format-btn py-2 rounded-xl border text-xs font-semibold transition bg-studio-surface border-studio-border text-slate-300 hover:bg-studio-hover';
+          });
+
+          const showQuality = state.exportFormat !== 'image/png';
+          const showMatte = state.exportFormat === 'image/jpeg';
+          els.exportQualityRow.classList.toggle('hidden', !showQuality);
+          els.exportMatteRow.classList.toggle('hidden', !showMatte);
+          updateExportPreview();
+        });
+      });
+
+      els.exportQualitySlider.addEventListener('input', (e) => {
+        const q = parseInt(e.target.value, 10);
+        state.exportQuality = q / 100;
+        els.exportQualityValue.textContent = `${q}%`;
+      });
+
+      document.querySelectorAll('.matte-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.exportMatte = btn.dataset.matte;
+          els.exportMattePicker.value = state.exportMatte;
+          document.querySelectorAll('.matte-btn').forEach((b) => {
+            b.classList.toggle('border-blue-500', b === btn);
+            b.classList.toggle('border-studio-border', b !== btn);
+          });
+          updateExportPreview();
+        });
+      });
+
+      els.exportMattePicker.addEventListener('input', (e) => {
+        state.exportMatte = e.target.value;
+        document.querySelectorAll('.matte-btn').forEach((b) => {
+          b.classList.remove('border-blue-500');
+          b.classList.add('border-studio-border');
+        });
+        updateExportPreview();
+      });
+
+      els.btnDownloadImage.addEventListener('click', downloadExportedImage);
+      els.btnCopyImage.addEventListener('click', copyExportedImage);
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        const tag = document.activeElement?.tagName;
+        const inInput = tag === 'INPUT' || tag === 'TEXTAREA';
+
+        if (e.key === 'Escape') {
+          if (!els.exportModal.classList.contains('hidden')) {
+            closeExportModal();
+            return;
+          }
+          if (state.tool === 'crop') {
+            e.preventDefault();
+            exitCropMode(false);
+            return;
+          }
+        }
+
+        if (e.key === 'Enter' && !inInput && state.tool === 'crop' && els.exportModal.classList.contains('hidden')) {
+          e.preventDefault();
+          applyCrop(false);
+          return;
+        }
+
+        // Ctrl/Cmd shortcuts
+        if (e.ctrlKey || e.metaKey) {
+          const k = e.key.toLowerCase();
+          if (k === 'z' && !inInput) {
+            e.preventDefault();
+            if (e.shiftKey) redo();
+            else undo();
+            return;
+          }
+          if (k === 'y' && !inInput) {
+            e.preventDefault();
+            redo();
+            return;
+          }
+          if (k === '0') {
+            e.preventDefault();
+            fitToScreen();
+            return;
+          }
+          if (k === '1') {
+            e.preventDefault();
+            if (state.image) {
+              const rect = els.canvasContainer.getBoundingClientRect();
+              state.zoom = 1;
+              state.panX = rect.width / 2 - state.cx;
+              state.panY = rect.height / 2 - state.cy;
+              updateZoomLabel();
+              render();
+            }
+            return;
+          }
+          if (k === 'e' || k === 's') {
+            if (state.image) {
+              e.preventDefault();
+              openExportModal();
+            }
+            return;
+          }
+        }
+
+        if (inInput) return;
+
+        if (e.code === 'Space') {
+          if (!interaction.spacePressed) {
+            e.preventDefault();
+            interaction.spacePressed = true;
+            updateCanvasCursor(interaction.lastPointer.x, interaction.lastPointer.y);
+          }
+          return;
+        }
+
+        if (e.key === 'Shift') interaction.shiftPressed = true;
+        if (e.key === 'Alt') interaction.altPressed = true;
+
+        const key = e.key.toLowerCase();
+        if (key === 'v') setTool('transform');
+        else if (key === 'h') setTool('pan');
+        else if (key === 'c' && state.image) setTool('crop');
+        else if (key === 'r' && state.image) resetTransform();
+        else if (key === '=' || key === '+') zoomAt(1.2);
+        else if (key === '-') zoomAt(1 / 1.2);
+        else if (state.image && state.tool !== 'crop' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          e.preventDefault();
+          const step = e.shiftKey ? 10 : 1;
+          if (e.key === 'ArrowUp') state.cy -= step;
+          if (e.key === 'ArrowDown') state.cy += step;
+          if (e.key === 'ArrowLeft') state.cx -= step;
+          if (e.key === 'ArrowRight') state.cx += step;
+          render();
+          pushHistory();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'Space') {
+          interaction.spacePressed = false;
+          updateCanvasCursor(interaction.lastPointer.x, interaction.lastPointer.y);
+        }
+        if (e.key === 'Shift') interaction.shiftPressed = false;
+        if (e.key === 'Alt') interaction.altPressed = false;
+      });
+
+      /* =====================================================================
+       * 14. INITIALIZATION & RESIZE OBSERVER
+       * ===================================================================== */
+      const resizeObserver = new ResizeObserver(() => resizeCanvas());
+      resizeObserver.observe(els.canvasContainer);
+      resizeCanvas();
+    })();
+  </script>
+</body>
+</html>
