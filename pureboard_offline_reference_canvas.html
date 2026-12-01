@@ -188,6 +188,20 @@
       flex-direction: column;
     }
 
+    .canvas-item.type-note.is-transparent-bg .item-content {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      padding: 6px 8px;
+    }
+
+    .canvas-item.type-note.is-transparent-bg.is-editing .item-content {
+      border-color: var(--note-border);
+      background: rgba(128, 128, 140, 0.08);
+    }
+
     .note-editor {
       width: 100%;
       height: 100%;
@@ -979,6 +993,14 @@
         <line x1="12" y1="4" x2="12" y2="20"></line>
       </svg>
     </button>
+    <button id="btn-add-title" class="hud-btn" title="Add Floating Title">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 7V4h16v3"></path>
+        <path d="M9 20h6"></path>
+        <path d="M12 4v16"></path>
+        <path d="M18 14v4M16 16h4"></path>
+      </svg>
+    </button>
     <button id="btn-pack" class="hud-btn" title="Auto-Pack / Tidy Grid">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
         <rect x="3" y="3" width="7" height="7" rx="1"></rect>
@@ -1095,6 +1117,33 @@
         <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
       </svg>
     </button>
+
+    <!-- Text Formatting Controls (shown when note/title is selected) -->
+    <div id="ctx-text-tools" style="display:none; width:100%; align-items:center; gap:6px; padding-top:6px; margin-top:4px; border-top:1px solid var(--hud-border); flex-wrap:wrap;">
+      <select id="ctx-font-family" title="Font Family" style="height:28px; padding:0 8px; border-radius:6px; border:1px solid var(--hud-border); background:var(--bg-surface); color:var(--text-primary); font-size:12px; outline:none;">
+        <option value='-apple-system, BlinkMacSystemFont, "Inter", sans-serif'>Sans (Inter)</option>
+        <option value='"Georgia", "Times New Roman", serif'>Serif (Georgia)</option>
+        <option value='"JetBrains Mono", "Fira Code", monospace'>Monospace</option>
+        <option value='"Impact", "Arial Black", sans-serif'>Display (Impact)</option>
+        <option value='"Trebuchet MS", "Segoe UI", sans-serif'>Clean (Trebuchet)</option>
+      </select>
+
+      <div style="display:flex; align-items:center; gap:2px; border:1px solid var(--hud-border); border-radius:6px; background:var(--bg-surface); padding:0 2px; height:28px;">
+        <button id="ctx-font-dec" type="button" class="hud-btn" style="width:22px; height:22px; padding:0; font-size:13px;" title="Decrease Font Size">-</button>
+        <input id="ctx-font-size" type="number" min="10" max="140" value="14" title="Font Size (px)" style="width:38px; border:none; background:transparent; color:var(--text-primary); text-align:center; font-size:12px; outline:none;" />
+        <button id="ctx-font-inc" type="button" class="hud-btn" style="width:22px; height:22px; padding:0; font-size:13px;" title="Increase Font Size">+</button>
+      </div>
+
+      <button id="ctx-bold" type="button" class="hud-btn" title="Bold" style="font-weight:700; min-width:28px; justify-content:center;">B</button>
+      <button id="ctx-italic" type="button" class="hud-btn" title="Italic" style="font-style:italic; min-width:28px; justify-content:center;">I</button>
+      <button id="ctx-align" type="button" class="hud-btn" title="Cycle Text Alignment (Left / Center / Right)" style="min-width:34px; font-size:11px; justify-content:center;">L</button>
+
+      <label title="Text Color" style="display:inline-flex; align-items:center; gap:4px; cursor:pointer; padding:0 4px;">
+        <input id="ctx-text-color" type="color" value="#f4f4f6" style="width:22px; height:22px; border:none; border-radius:4px; background:transparent; cursor:pointer; padding:0;" />
+      </label>
+
+      <button id="ctx-bg-toggle" type="button" class="hud-btn" title="Toggle Card Background / Transparent Title" style="font-size:11px; padding:0 8px;">Card</button>
+    </div>
   </div>
 
   <!-- Right-Click Context Menu -->
@@ -1286,6 +1335,16 @@
         dialogConfirm: document.getElementById("dialog-confirm"),
         toastContainer: document.getElementById("toast-container"),
         ctxOpacity: document.getElementById("ctx-opacity"),
+        ctxTextTools: document.getElementById("ctx-text-tools"),
+        ctxFontFamily: document.getElementById("ctx-font-family"),
+        ctxFontSize: document.getElementById("ctx-font-size"),
+        ctxFontDec: document.getElementById("ctx-font-dec"),
+        ctxFontInc: document.getElementById("ctx-font-inc"),
+        ctxBold: document.getElementById("ctx-bold"),
+        ctxItalic: document.getElementById("ctx-italic"),
+        ctxAlign: document.getElementById("ctx-align"),
+        ctxTextColor: document.getElementById("ctx-text-color"),
+        ctxBgToggle: document.getElementById("ctx-bg-toggle"),
         ctxGrayscale: document.getElementById("ctx-grayscale"),
         ctxLock: document.getElementById("ctx-lock"),
       };
@@ -1592,9 +1651,24 @@
         }
 
         if (item.type === "note") {
+          el.classList.toggle("is-transparent-bg", Boolean(item.transparentBg));
           const ta = el.querySelector(".note-editor");
-          if (ta && document.activeElement !== ta && ta.value !== (item.text || "")) {
-            ta.value = item.text || "";
+          if (ta) {
+            if (document.activeElement !== ta && ta.value !== (item.text || "")) {
+              ta.value = item.text || "";
+            }
+            ta.style.fontFamily = item.fontFamily || '-apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+            ta.style.fontSize = `${item.fontSize || 14}px`;
+            ta.style.fontWeight = item.fontWeight || "400";
+            ta.style.fontStyle = item.fontStyle || "normal";
+            ta.style.textAlign = item.textAlign || "left";
+            ta.style.color = item.color || "";
+            ta.style.lineHeight = item.fontSize && item.fontSize >= 24 ? "1.25" : "1.5";
+            if (item.transparentBg) {
+              ta.placeholder = "Type a title...";
+            } else {
+              ta.placeholder = "Type a note...";
+            }
           }
         }
       }
@@ -1740,6 +1814,28 @@
         dom.ctxOpacity.value = String(avgOpacity);
         dom.ctxGrayscale.classList.toggle("active", selected.every((i) => Boolean(i.grayscale)));
         dom.ctxLock.classList.toggle("active", selected.every((i) => Boolean(i.locked)));
+
+        // Show & sync text formatting tools when at least one note/title is selected
+        const noteItems = selected.filter((i) => i.type === "note");
+        if (noteItems.length > 0 && dom.ctxTextTools) {
+          dom.ctxTextTools.style.display = "flex";
+          const first = noteItems[0];
+          const defaultFont = '-apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+          dom.ctxFontFamily.value = first.fontFamily || defaultFont;
+          dom.ctxFontSize.value = String(first.fontSize || 14);
+          dom.ctxBold.classList.toggle("active", (first.fontWeight || "400") === "700");
+          dom.ctxItalic.classList.toggle("active", (first.fontStyle || "normal") === "italic");
+
+          const align = first.textAlign || "left";
+          dom.ctxAlign.textContent = align === "center" ? "C" : align === "right" ? "R" : "L";
+
+          const isDark = document.documentElement.dataset.theme !== "light";
+          dom.ctxTextColor.value = first.color || (isDark ? "#f4f4f6" : "#141416");
+          dom.ctxBgToggle.classList.toggle("active", !first.transparentBg);
+          dom.ctxBgToggle.textContent = first.transparentBg ? "Title" : "Card";
+        } else if (dom.ctxTextTools) {
+          dom.ctxTextTools.style.display = "none";
+        }
       }
 
       /* ==========================================================================
@@ -1813,21 +1909,24 @@
         }
       }
 
-      function addTextNote(screenPos = null) {
+      function addTextNote(screenPos = null, opts = {}) {
         const board = getActiveBoard();
         if (!board) return;
         const anchor = screenPos || { x: window.innerWidth / 2, y: window.innerHeight / 2 };
         const pos = screenToWorld(anchor.x, anchor.y);
+        const isTitle = opts.preset === "title";
 
         pushHistory();
+        const w = isTitle ? 320 : 240;
+        const h = isTitle ? 72 : 140;
         const item = {
           id: uid(),
           type: "note",
           text: "",
-          x: Math.round(pos.x - 120),
-          y: Math.round(pos.y - 70),
-          w: 240,
-          h: 140,
+          x: Math.round(pos.x - w / 2),
+          y: Math.round(pos.y - h / 2),
+          w,
+          h,
           rotation: 0,
           flipH: false,
           flipV: false,
@@ -1835,6 +1934,13 @@
           opacity: 1,
           locked: false,
           z: state.zCounter++,
+          fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", sans-serif',
+          fontSize: isTitle ? 34 : 14,
+          fontWeight: isTitle ? "700" : "400",
+          fontStyle: "normal",
+          textAlign: "left",
+          color: "",
+          transparentBg: isTitle,
         };
         board.items.push(item);
         const el = createItemDOM(item);
@@ -2063,18 +2169,32 @@
           } else if (it.type === "note") {
             const x = -it.w / 2;
             const y = -it.h / 2;
-            ctx.fillStyle = isDark ? "rgba(32, 32, 36, 0.96)" : "rgba(250, 250, 252, 0.96)";
-            ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.12)";
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.roundRect(x, y, it.w, it.h, 10);
-            ctx.fill();
-            ctx.stroke();
+            const padX = it.transparentBg ? 8 : 16;
+            const padY = it.transparentBg ? 6 : 14;
+            if (!it.transparentBg) {
+              ctx.fillStyle = isDark ? "rgba(32, 32, 36, 0.96)" : "rgba(250, 250, 252, 0.96)";
+              ctx.strokeStyle = isDark ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.12)";
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.roundRect(x, y, it.w, it.h, 10);
+              ctx.fill();
+              ctx.stroke();
+            }
 
-            ctx.fillStyle = isDark ? "#f4f4f6" : "#141416";
-            ctx.font = '14px -apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+            const fontSize = it.fontSize || 14;
+            const fontWeight = it.fontWeight || "400";
+            const fontStyle = it.fontStyle || "normal";
+            const fontFamily = it.fontFamily || '-apple-system, BlinkMacSystemFont, "Inter", sans-serif';
+            const align = it.textAlign || "left";
+            const lineHeight = fontSize * (fontSize >= 24 ? 1.25 : 1.5);
+
+            ctx.fillStyle = it.color || (isDark ? "#f4f4f6" : "#141416");
+            ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${fontFamily}`;
             ctx.textBaseline = "top";
-            drawWrappedText(ctx, it.text || "", x + 16, y + 14, Math.max(20, it.w - 32), 21);
+            ctx.textAlign = align;
+            const maxW = Math.max(20, it.w - padX * 2);
+            const drawX = align === "center" ? 0 : align === "right" ? x + it.w - padX : x + padX;
+            drawWrappedText(ctx, it.text || "", drawX, y + padY, maxW, lineHeight);
           }
           ctx.restore();
         }
@@ -2321,6 +2441,7 @@
             if (!pasteInternalClipboard()) showToast("Use Ctrl+V to paste from system clipboard");
           });
           addBtn("Add Note", "T", () => addTextNote({ x: clientX, y: clientY }));
+          addBtn("Add Title", "", () => addTextNote({ x: clientX, y: clientY }, { preset: "title" }));
           addBtn("Import Image", "", () => dom.fileImageInput.click());
           addSep();
           addBtn("Fit All", "F", () => fitItemsToScreen());
@@ -3079,6 +3200,61 @@
       };
 
       document.getElementById("btn-add-note").onclick = () => addTextNote();
+      document.getElementById("btn-add-title").onclick = () => addTextNote(null, { preset: "title" });
+
+      // Text formatting controls inside #context-bar
+      function updateSelectedNotes(mutator, recordHistory = true) {
+        const board = getActiveBoard();
+        if (!board || !state.selectedIds.size) return;
+        const notes = board.items.filter((i) => state.selectedIds.has(i.id) && i.type === "note");
+        if (!notes.length) return;
+        if (recordHistory) pushHistory();
+        for (const n of notes) {
+          mutator(n);
+          const el = getItemElement(n.id);
+          if (el) syncItemDOM(el, n);
+        }
+        updateContextBar();
+        scheduleSave(board);
+      }
+
+      if (dom.ctxFontFamily) {
+        dom.ctxFontFamily.onchange = (e) => {
+          const val = e.target.value;
+          updateSelectedNotes((n) => { n.fontFamily = val; });
+        };
+        dom.ctxFontSize.onchange = (e) => {
+          const val = clamp(Number(e.target.value) || 14, 10, 140);
+          updateSelectedNotes((n) => { n.fontSize = val; });
+        };
+        dom.ctxFontDec.onclick = () => {
+          updateSelectedNotes((n) => { n.fontSize = clamp((n.fontSize || 14) - 2, 10, 140); });
+        };
+        dom.ctxFontInc.onclick = () => {
+          updateSelectedNotes((n) => { n.fontSize = clamp((n.fontSize || 14) + 2, 10, 140); });
+        };
+        dom.ctxBold.onclick = () => {
+          updateSelectedNotes((n) => { n.fontWeight = (n.fontWeight || "400") === "700" ? "400" : "700"; });
+        };
+        dom.ctxItalic.onclick = () => {
+          updateSelectedNotes((n) => { n.fontStyle = (n.fontStyle || "normal") === "italic" ? "normal" : "italic"; });
+        };
+        dom.ctxAlign.onclick = () => {
+          const order = ["left", "center", "right"];
+          updateSelectedNotes((n) => {
+            const cur = n.textAlign || "left";
+            n.textAlign = order[(order.indexOf(cur) + 1) % order.length];
+          });
+        };
+        dom.ctxTextColor.oninput = (e) => {
+          const val = e.target.value;
+          updateSelectedNotes((n) => { n.color = val; }, false);
+        };
+        dom.ctxTextColor.onchange = () => scheduleSave();
+        dom.ctxBgToggle.onclick = () => {
+          updateSelectedNotes((n) => { n.transparentBg = !n.transparentBg; });
+        };
+      }
       document.getElementById("btn-pack").onclick = autoPackItems;
       dom.btnUndo.onclick = undo;
       dom.btnRedo.onclick = redo;
