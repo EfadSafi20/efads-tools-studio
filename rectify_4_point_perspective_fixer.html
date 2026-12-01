@@ -151,7 +151,7 @@
             <span id="sourceDimsBadge" class="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"></span>
           </div>
           <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">
-            Drag corners · Arrow keys nudge 1px · Paste image with <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[10px]">Ctrl+V</kbd>
+            Drag corners · Click any edge to add edge points · <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[10px]">Del</kbd> removes · <kbd class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono text-[10px]">Ctrl+V</kbd> paste
           </p>
         </div>
 
@@ -217,31 +217,55 @@
         </div>
       </div>
 
-      <!-- Corner Legend & Fine Nudge Pad for Touch/Precision -->
-      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">Active Corner:</span>
-          <button data-corner="0" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
-            <span class="h-2.5 w-2.5 rounded-full bg-indigo-500"></span> 1 · TL
-          </button>
-          <button data-corner="1" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
-            <span class="h-2.5 w-2.5 rounded-full bg-cyan-500"></span> 2 · TR
-          </button>
-          <button data-corner="2" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
-            <span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span> 3 · BR
-          </button>
-          <button data-corner="3" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
-            <span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span> 4 · BL
-          </button>
+      <!-- Corner & Edge Points Legend + Fine Nudge Pad -->
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/70 px-4 py-3 flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">Active Corner:</span>
+            <button data-corner="0" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
+              <span class="h-2.5 w-2.5 rounded-full bg-indigo-500"></span> 1 · TL
+            </button>
+            <button data-corner="1" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
+              <span class="h-2.5 w-2.5 rounded-full bg-cyan-500"></span> 2 · TR
+            </button>
+            <button data-corner="2" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
+              <span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span> 3 · BR
+            </button>
+            <button data-corner="3" type="button" class="corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition">
+              <span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span> 4 · BL
+            </button>
+          </div>
+
+          <!-- Micro-Nudge Buttons (great on mobile/touchscreens) -->
+          <div class="flex items-center gap-1">
+            <span class="text-[11px] text-slate-500 dark:text-slate-400 mr-1.5">Nudge 1px:</span>
+            <button data-nudge="-1,0" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge left">←</button>
+            <button data-nudge="0,-1" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge up">↑</button>
+            <button data-nudge="0,1" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge down">↓</button>
+            <button data-nudge="1,0" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge right">→</button>
+          </div>
         </div>
 
-        <!-- Micro-Nudge Buttons (great on mobile/touchscreens) -->
-        <div class="flex items-center gap-1">
-          <span class="text-[11px] text-slate-500 dark:text-slate-400 mr-1.5">Nudge 1px:</span>
-          <button data-nudge="-1,0" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge left">←</button>
-          <button data-nudge="0,-1" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge up">↑</button>
-          <button data-nudge="0,1" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge down">↓</button>
-          <button data-nudge="1,0" type="button" class="nudge-btn h-8 w-8 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center text-xs transition" aria-label="Nudge right">→</button>
+        <!-- Edge Points Controls Row -->
+        <div class="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">Edge Points:</span>
+            <span id="edgeCountBadge" class="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 mr-1">0 pts</span>
+            <button data-add-edge="0" type="button" class="add-edge-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-cyan-500/15 hover:border-cyan-500/40 hover:text-cyan-600 dark:hover:text-cyan-300 transition" title="Add a point along the Top edge">+ Top</button>
+            <button data-add-edge="1" type="button" class="add-edge-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-emerald-500/15 hover:border-emerald-500/40 hover:text-emerald-600 dark:hover:text-emerald-300 transition" title="Add a point along the Right edge">+ Right</button>
+            <button data-add-edge="2" type="button" class="add-edge-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-amber-500/15 hover:border-amber-500/40 hover:text-amber-600 dark:hover:text-amber-300 transition" title="Add a point along the Bottom edge">+ Bottom</button>
+            <button data-add-edge="3" type="button" class="add-edge-btn inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-violet-500/15 hover:border-violet-500/40 hover:text-violet-600 dark:hover:text-violet-300 transition" title="Add a point along the Left edge">+ Left</button>
+            <button id="addAllMidpointsBtn" type="button" class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold border border-indigo-500/30 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 transition" title="Add 1 midpoint on each of the 4 edges">+4 Midpoints</button>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button id="deleteEdgePointBtn" type="button" disabled class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300 hover:bg-rose-500/20 disabled:opacity-35 disabled:pointer-events-none transition" title="Remove selected edge point (Del / Right-click)">
+              Remove Pt
+            </button>
+            <button id="clearEdgePointsBtn" type="button" disabled class="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none transition" title="Remove all edge points and return to 4 corners">
+              Clear Edges
+            </button>
+          </div>
         </div>
       </div>
     </section>
@@ -403,6 +427,13 @@
         { label: 'BL', name: 'Bottom-Left', color: '#f59e0b' },  // Amber
       ];
 
+      const EDGE_META = [
+        { label: 'Top', short: 'T', color: '#06b6d4' },
+        { label: 'Right', short: 'R', color: '#10b981' },
+        { label: 'Bottom', short: 'B', color: '#f59e0b' },
+        { label: 'Left', short: 'L', color: '#8b5cf6' },
+      ];
+
       const ASPECT_RATIOS = {
         auto: null,
         a4: 1 / Math.SQRT2,       // 0.7071 (Portrait A4)
@@ -438,6 +469,10 @@
           { x: 0, y: 100 },
         ],
 
+        // Optional edge points per edge: 0=Top (TL->TR), 1=Right (TR->BR), 2=Bottom (BL->BR), 3=Left (TL->BL)
+        // Each item: { x, y, s } where s in (0, 1) is the parameter along that edge
+        edgePoints: [[], [], [], []],
+
         // Display transform mapping source pixels <-> display CSS pixels
         view: {
           scale: 1,
@@ -449,11 +484,16 @@
 
         // Interaction state
         selectedCorner: 0,
+        selectedEdgePoint: null, // { edgeIdx, pointIdx } | null
         draggingCorner: -1,
+        draggingEdgePoint: null, // { edgeIdx, pointIdx } | null
         draggingQuad: false,
         dragStartImg: { x: 0, y: 0 },
         dragStartCorners: [],
+        dragStartEdgePoints: [[], [], [], []],
         hoverCorner: -1,
+        hoverEdgePoint: null,    // { edgeIdx, pointIdx } | null
+        hoverEdgeInsert: null,   // { edgeIdx, s, pt } | null
         pointerType: 'mouse',
 
         // Display & Output preferences
@@ -505,6 +545,10 @@
         rotateCornersBtn: document.getElementById('rotateCornersBtn'),
         sortCornersBtn: document.getElementById('sortCornersBtn'),
         resetCornersBtn: document.getElementById('resetCornersBtn'),
+        edgeCountBadge: document.getElementById('edgeCountBadge'),
+        addAllMidpointsBtn: document.getElementById('addAllMidpointsBtn'),
+        deleteEdgePointBtn: document.getElementById('deleteEdgePointBtn'),
+        clearEdgePointsBtn: document.getElementById('clearEdgePointsBtn'),
 
         // Result preview & controls
         previewCanvas: document.getElementById('previewCanvas'),
@@ -654,13 +698,211 @@
       }
 
       /**
+       * Returns total number of edge points currently defined across all 4 edges.
+       */
+      function getTotalEdgePointCount() {
+        return (
+          state.edgePoints[0].length +
+          state.edgePoints[1].length +
+          state.edgePoints[2].length +
+          state.edgePoints[3].length
+        );
+      }
+
+      /**
+       * Evaluates the projective baseline point along edge `edgeIdx` at parameter s in [0, 1].
+       *   0 = Top (TL->TR: u=s, v=0), 1 = Right (TR->BR: u=1, v=s),
+       *   2 = Bottom (BL->BR: u=s, v=1), 3 = Left (TL->BL: u=0, v=s)
+       */
+      function evalEdgeHomography(H, edgeIdx, s) {
+        if (edgeIdx === 0) return evalHomography(H, s, 0);
+        if (edgeIdx === 1) return evalHomography(H, 1, s);
+        if (edgeIdx === 2) return evalHomography(H, s, 1);
+        return evalHomography(H, 0, s);
+      }
+
+      /**
+       * Builds a smooth parameter-aware cubic Hermite displacement sampler
+       * for edge `edgeIdx` relative to its projective baseline. Returns null if empty.
+       */
+      function buildEdgeDisplacementSampler(H, edgeIdx) {
+        const pts = state.edgePoints[edgeIdx];
+        if (!pts || pts.length === 0) return null;
+
+        const sorted = [...pts].sort((a, b) => a.s - b.s);
+        const knots = [{ s: 0, dx: 0, dy: 0 }];
+        for (const p of sorted) {
+          const base = evalEdgeHomography(H, edgeIdx, p.s);
+          knots.push({
+            s: Math.max(0.01, Math.min(0.99, p.s)),
+            dx: p.x - base.x,
+            dy: p.y - base.y,
+          });
+        }
+        knots.push({ s: 1, dx: 0, dy: 0 });
+
+        const n = knots.length;
+        const mx = new Float64Array(n);
+        const my = new Float64Array(n);
+
+        for (let k = 0; k < n; k++) {
+          if (k === 0) {
+            const ds = Math.max(1e-5, knots[1].s - knots[0].s);
+            mx[0] = (knots[1].dx - knots[0].dx) / ds;
+            my[0] = (knots[1].dy - knots[0].dy) / ds;
+          } else if (k === n - 1) {
+            const ds = Math.max(1e-5, knots[n - 1].s - knots[n - 2].s);
+            mx[k] = (knots[n - 1].dx - knots[n - 2].dx) / ds;
+            my[k] = (knots[n - 1].dy - knots[n - 2].dy) / ds;
+          } else {
+            const ds = Math.max(1e-5, knots[k + 1].s - knots[k - 1].s);
+            mx[k] = (knots[k + 1].dx - knots[k - 1].dx) / ds;
+            my[k] = (knots[k + 1].dy - knots[k - 1].dy) / ds;
+          }
+        }
+
+        return function sampleDisplacement(t) {
+          if (t <= 0 || t >= 1) return { dx: 0, dy: 0 };
+          let seg = 0;
+          for (let i = 0; i < n - 1; i++) {
+            if (t >= knots[i].s && t <= knots[i + 1].s) {
+              seg = i;
+              break;
+            }
+          }
+          const k0 = knots[seg];
+          const k1 = knots[seg + 1];
+          const h = Math.max(1e-6, k1.s - k0.s);
+          const u = (t - k0.s) / h;
+          const u2 = u * u;
+          const u3 = u2 * u;
+
+          const h00 = 2 * u3 - 3 * u2 + 1;
+          const h10 = u3 - 2 * u2 + u;
+          const h01 = -2 * u3 + 3 * u2;
+          const h11 = u3 - u2;
+
+          return {
+            dx: h00 * k0.dx + h10 * (h * mx[seg]) + h01 * k1.dx + h11 * (h * mx[seg + 1]),
+            dy: h00 * k0.dy + h10 * (h * my[seg]) + h01 * k1.dy + h11 * (h * my[seg + 1]),
+          };
+        };
+      }
+
+      function buildMeshSamplers(H) {
+        return [
+          buildEdgeDisplacementSampler(H, 0),
+          buildEdgeDisplacementSampler(H, 1),
+          buildEdgeDisplacementSampler(H, 2),
+          buildEdgeDisplacementSampler(H, 3),
+        ];
+      }
+
+      /**
+       * Evaluates the full curved Coons-patch + projective homography surface at (u, v).
+       */
+      function evalMeshPoint(H, samplers, u, v) {
+        const base = evalHomography(H, u, v);
+        let dx = 0;
+        let dy = 0;
+        if (samplers[0]) {
+          const d = samplers[0](u);
+          dx += (1 - v) * d.dx;
+          dy += (1 - v) * d.dy;
+        }
+        if (samplers[2]) {
+          const d = samplers[2](u);
+          dx += v * d.dx;
+          dy += v * d.dy;
+        }
+        if (samplers[3]) {
+          const d = samplers[3](v);
+          dx += (1 - u) * d.dx;
+          dy += (1 - u) * d.dy;
+        }
+        if (samplers[1]) {
+          const d = samplers[1](v);
+          dx += u * d.dx;
+          dy += u * d.dy;
+        }
+        return { x: base.x + dx, y: base.y + dy };
+      }
+
+      /**
+       * Samples the closed perimeter polygon (in source image pixels) along all 4 edges.
+       */
+      function getMeshPerimeterPolygon(H, samplers, segmentsPerEdge = 16) {
+        const poly = [];
+        for (let i = 0; i < segmentsPerEdge; i++) {
+          poly.push(evalMeshPoint(H, samplers, i / segmentsPerEdge, 0));
+        }
+        for (let i = 0; i < segmentsPerEdge; i++) {
+          poly.push(evalMeshPoint(H, samplers, 1, i / segmentsPerEdge));
+        }
+        for (let i = 0; i < segmentsPerEdge; i++) {
+          poly.push(evalMeshPoint(H, samplers, 1 - i / segmentsPerEdge, 1));
+        }
+        for (let i = 0; i < segmentsPerEdge; i++) {
+          poly.push(evalMeshPoint(H, samplers, 0, 1 - i / segmentsPerEdge));
+        }
+        return poly;
+      }
+
+      function isPointInPolygon(pt, poly) {
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const xi = poly[i].x, yi = poly[i].y;
+          const xj = poly[j].x, yj = poly[j].y;
+          const intersect =
+            yi > pt.y !== yj > pt.y &&
+            pt.x < ((xj - xi) * (pt.y - yi)) / (yj - yi + 1e-9) + xi;
+          if (intersect) inside = !inside;
+        }
+        return inside;
+      }
+
+      function computeCurvedEdgeLength(H, samplers, edgeIdx) {
+        const steps = 16;
+        let len = 0;
+        let prev = evalEdgeHomography(H, edgeIdx, 0);
+        for (let i = 1; i <= steps; i++) {
+          const s = i / steps;
+          const pt =
+            edgeIdx === 0 ? evalMeshPoint(H, samplers, s, 0) :
+            edgeIdx === 1 ? evalMeshPoint(H, samplers, 1, s) :
+            edgeIdx === 2 ? evalMeshPoint(H, samplers, s, 1) :
+                            evalMeshPoint(H, samplers, 0, s);
+          len += dist(prev, pt);
+          prev = pt;
+        }
+        return len;
+      }
+
+      /**
        * Computes target output dimensions (full resolution) based on the
-       * 4 source corner edges and the currently selected aspect ratio mode.
+       * 4 source corner edges (accounting for curved edge points) and aspect ratio mode.
        */
       function computeTargetDimensions() {
         const [tl, tr, br, bl] = state.corners;
-        const edgeW = Math.max(dist(tl, tr), dist(bl, br), 32);
-        const edgeH = Math.max(dist(tl, bl), dist(tr, br), 32);
+        let edgeW = Math.max(dist(tl, tr), dist(bl, br), 32);
+        let edgeH = Math.max(dist(tl, bl), dist(tr, br), 32);
+
+        if (getTotalEdgePointCount() > 0 && state.isConvex) {
+          const H = computeUnitSquareToQuadHomography(state.corners);
+          if (H) {
+            const samplers = buildMeshSamplers(H);
+            edgeW = Math.max(
+              computeCurvedEdgeLength(H, samplers, 0),
+              computeCurvedEdgeLength(H, samplers, 2),
+              32
+            );
+            edgeH = Math.max(
+              computeCurvedEdgeLength(H, samplers, 1),
+              computeCurvedEdgeLength(H, samplers, 3),
+              32
+            );
+          }
+        }
 
         let ratio = null;
         if (state.aspectPreset === 'custom') {
@@ -721,12 +963,14 @@
           outH = Math.max(16, Math.round(outH * scale));
         }
 
-        // Apply optional horizontal flip by swapping TL<->TR and BL<->BR
-        const pts = state.flipH
-          ? [state.corners[1], state.corners[0], state.corners[3], state.corners[2]]
-          : state.corners;
-
-        const H = computeUnitSquareToQuadHomography(pts);
+        const hasEdges = getTotalEdgePointCount() > 0;
+        const H = hasEdges
+          ? computeUnitSquareToQuadHomography(state.corners)
+          : computeUnitSquareToQuadHomography(
+              state.flipH
+                ? [state.corners[1], state.corners[0], state.corners[3], state.corners[2]]
+                : state.corners
+            );
         if (!H) return null;
 
         destCanvas.width = outW;
@@ -748,68 +992,171 @@
         const invW = 1 / outW;
         const invH = 1 / outH;
 
-        // Core backward-mapping bilinear warp loop (optimized incremental step per row)
-        let dstIdx = 0;
-        for (let py = 0; py < outH; py++) {
-          const v = (py + 0.5) * invH;
-          // Base numerator/denominator at u = 0.5 * invW
-          const u0 = 0.5 * invW;
-          let numX = h0 * u0 + h1 * v + h2;
-          let numY = h3 * u0 + h4 * v + h5;
-          let denW = h6 * u0 + h7 * v + 1;
+        if (!hasEdges) {
+          // Fast-path: pure 4-corner projective homography loop
+          let dstIdx = 0;
+          for (let py = 0; py < outH; py++) {
+            const v = (py + 0.5) * invH;
+            const u0 = 0.5 * invW;
+            let numX = h0 * u0 + h1 * v + h2;
+            let numY = h3 * u0 + h4 * v + h5;
+            let denW = h6 * u0 + h7 * v + 1;
 
-          const stepX = h0 * invW;
-          const stepY = h3 * invW;
-          const stepW = h6 * invW;
+            const stepX = h0 * invW;
+            const stepY = h3 * invW;
+            const stepW = h6 * invW;
+
+            for (let px = 0; px < outW; px++) {
+              const invDen = 1 / denW;
+              const sx = numX * invDen;
+              const sy = numY * invDen;
+
+              numX += stepX;
+              numY += stepY;
+              denW += stepW;
+
+              if (sx >= 0 && sx <= maxX && sy >= 0 && sy <= maxY) {
+                const x0 = sx | 0;
+                const y0 = sy | 0;
+                const x1 = x0 < maxX ? x0 + 1 : maxX;
+                const y1 = y0 < maxY ? y0 + 1 : maxY;
+
+                const fx = sx - x0;
+                const fy = sy - y0;
+                const ifx = 1 - fx;
+                const ify = 1 - fy;
+
+                const w00 = ifx * ify;
+                const w10 = fx * ify;
+                const w01 = ifx * fy;
+                const w11 = fx * fy;
+
+                const row0 = y0 * srcW;
+                const row1 = y1 * srcW;
+
+                const i00 = (row0 + x0) << 2;
+                const i10 = (row0 + x1) << 2;
+                const i01 = (row1 + x0) << 2;
+                const i11 = (row1 + x1) << 2;
+
+                dst[dstIdx] =
+                  src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11 + 0.5;
+                dst[dstIdx + 1] =
+                  src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11 + 0.5;
+                dst[dstIdx + 2] =
+                  src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11 + 0.5;
+                dst[dstIdx + 3] = 255;
+              } else {
+                dst[dstIdx] = 15;
+                dst[dstIdx + 1] = 23;
+                dst[dstIdx + 2] = 42;
+                dst[dstIdx + 3] = 255;
+              }
+              dstIdx += 4;
+            }
+          }
+        } else {
+          // Complex perspective mesh: Homography + 1D LUT Coons-patch residual displacement
+          const samplers = buildMeshSamplers(H);
+          const topDx = new Float64Array(outW);
+          const topDy = new Float64Array(outW);
+          const botDx = new Float64Array(outW);
+          const botDy = new Float64Array(outW);
+          const uCoords = new Float64Array(outW);
 
           for (let px = 0; px < outW; px++) {
-            const invDen = 1 / denW;
-            const sx = numX * invDen;
-            const sy = numY * invDen;
-
-            numX += stepX;
-            numY += stepY;
-            denW += stepW;
-
-            if (sx >= 0 && sx <= maxX && sy >= 0 && sy <= maxY) {
-              const x0 = sx | 0;
-              const y0 = sy | 0;
-              const x1 = x0 < maxX ? x0 + 1 : maxX;
-              const y1 = y0 < maxY ? y0 + 1 : maxY;
-
-              const fx = sx - x0;
-              const fy = sy - y0;
-              const ifx = 1 - fx;
-              const ify = 1 - fy;
-
-              const w00 = ifx * ify;
-              const w10 = fx * ify;
-              const w01 = ifx * fy;
-              const w11 = fx * fy;
-
-              const row0 = y0 * srcW;
-              const row1 = y1 * srcW;
-
-              const i00 = (row0 + x0) << 2;
-              const i10 = (row0 + x1) << 2;
-              const i01 = (row1 + x0) << 2;
-              const i11 = (row1 + x1) << 2;
-
-              dst[dstIdx] =
-                src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11 + 0.5;
-              dst[dstIdx + 1] =
-                src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11 + 0.5;
-              dst[dstIdx + 2] =
-                src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11 + 0.5;
-              dst[dstIdx + 3] = 255;
-            } else {
-              // Out-of-bounds fallback (subtle neutral dark)
-              dst[dstIdx] = 15;
-              dst[dstIdx + 1] = 23;
-              dst[dstIdx + 2] = 42;
-              dst[dstIdx + 3] = 255;
+            const uRaw = (px + 0.5) * invW;
+            const u = state.flipH ? 1 - uRaw : uRaw;
+            uCoords[px] = u;
+            if (samplers[0]) {
+              const d = samplers[0](u);
+              topDx[px] = d.dx;
+              topDy[px] = d.dy;
             }
-            dstIdx += 4;
+            if (samplers[2]) {
+              const d = samplers[2](u);
+              botDx[px] = d.dx;
+              botDy[px] = d.dy;
+            }
+          }
+
+          const leftDx = new Float64Array(outH);
+          const leftDy = new Float64Array(outH);
+          const rightDx = new Float64Array(outH);
+          const rightDy = new Float64Array(outH);
+
+          for (let py = 0; py < outH; py++) {
+            const v = (py + 0.5) * invH;
+            if (samplers[3]) {
+              const d = samplers[3](v);
+              leftDx[py] = d.dx;
+              leftDy[py] = d.dy;
+            }
+            if (samplers[1]) {
+              const d = samplers[1](v);
+              rightDx[py] = d.dx;
+              rightDy[py] = d.dy;
+            }
+          }
+
+          let dstIdx = 0;
+          for (let py = 0; py < outH; py++) {
+            const v = (py + 0.5) * invH;
+            const invV = 1 - v;
+            const lDx = leftDx[py];
+            const lDy = leftDy[py];
+            const rDx = rightDx[py];
+            const rDy = rightDy[py];
+
+            for (let px = 0; px < outW; px++) {
+              const u = uCoords[px];
+              const invU = 1 - u;
+              const invDen = 1 / (h6 * u + h7 * v + 1);
+              const bx = (h0 * u + h1 * v + h2) * invDen;
+              const by = (h3 * u + h4 * v + h5) * invDen;
+
+              const sx = bx + invV * topDx[px] + v * botDx[px] + invU * lDx + u * rDx;
+              const sy = by + invV * topDy[px] + v * botDy[px] + invU * lDy + u * rDy;
+
+              if (sx >= 0 && sx <= maxX && sy >= 0 && sy <= maxY) {
+                const x0 = sx | 0;
+                const y0 = sy | 0;
+                const x1 = x0 < maxX ? x0 + 1 : maxX;
+                const y1 = y0 < maxY ? y0 + 1 : maxY;
+
+                const fx = sx - x0;
+                const fy = sy - y0;
+                const ifx = 1 - fx;
+                const ify = 1 - fy;
+
+                const w00 = ifx * ify;
+                const w10 = fx * ify;
+                const w01 = ifx * fy;
+                const w11 = fx * fy;
+
+                const row0 = y0 * srcW;
+                const row1 = y1 * srcW;
+
+                const i00 = (row0 + x0) << 2;
+                const i10 = (row0 + x1) << 2;
+                const i01 = (row1 + x0) << 2;
+                const i11 = (row1 + x1) << 2;
+
+                dst[dstIdx] =
+                  src[i00] * w00 + src[i10] * w10 + src[i01] * w01 + src[i11] * w11 + 0.5;
+                dst[dstIdx + 1] =
+                  src[i00 + 1] * w00 + src[i10 + 1] * w10 + src[i01 + 1] * w01 + src[i11 + 1] * w11 + 0.5;
+                dst[dstIdx + 2] =
+                  src[i00 + 2] * w00 + src[i10 + 2] * w10 + src[i01 + 2] * w01 + src[i11 + 2] * w11 + 0.5;
+                dst[dstIdx + 3] = 255;
+              } else {
+                dst[dstIdx] = 15;
+                dst[dstIdx + 1] = 23;
+                dst[dstIdx + 2] = 42;
+                dst[dstIdx + 3] = 255;
+              }
+              dstIdx += 4;
+            }
           }
         }
 
@@ -963,58 +1310,73 @@
         ctx.lineWidth = 1;
         ctx.strokeRect(offsetX, offsetY, imgW, imgH);
 
-        // Compute corner positions in view space
+        // Compute corner positions in view space & mesh samplers in image space
         const vPts = state.corners.map(imgToView);
         const convex = state.isConvex;
+        const hasEdges = getTotalEdgePointCount() > 0;
+        const imgHMatrix = convex ? computeUnitSquareToQuadHomography(state.corners) : null;
+        const imgSamplers = imgHMatrix && hasEdges ? buildMeshSamplers(imgHMatrix) : null;
 
-        // 2. Dim area OUTSIDE the selected 4-point quad using evenodd rule
+        const perimeterViewPts = imgSamplers
+          ? getMeshPerimeterPolygon(imgHMatrix, imgSamplers, 18).map(imgToView)
+          : vPts;
+
+        // 2. Dim area OUTSIDE the selected mesh using evenodd rule
         ctx.beginPath();
         ctx.rect(offsetX, offsetY, imgW, imgH);
-        ctx.moveTo(vPts[0].x, vPts[0].y);
-        ctx.lineTo(vPts[1].x, vPts[1].y);
-        ctx.lineTo(vPts[2].x, vPts[2].y);
-        ctx.lineTo(vPts[3].x, vPts[3].y);
+        ctx.moveTo(perimeterViewPts[0].x, perimeterViewPts[0].y);
+        for (let i = 1; i < perimeterViewPts.length; i++) {
+          ctx.lineTo(perimeterViewPts[i].x, perimeterViewPts[i].y);
+        }
         ctx.closePath();
         ctx.fillStyle = convex ? 'rgba(2, 6, 23, 0.52)' : 'rgba(127, 29, 29, 0.45)';
         ctx.fill('evenodd');
 
-        // 3. Draw Perspective-Projected 3x3 Alignment Grid inside the quad
-        if (state.showGrid && convex) {
-          const H = computeUnitSquareToQuadHomography(vPts);
-          if (H) {
-            ctx.save();
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
-            ctx.lineWidth = 1;
-            ctx.setLineDash([4, 4]);
+        // 3. Draw Perspective-Projected 3x3 Alignment Grid inside the mesh
+        if (state.showGrid && convex && imgHMatrix) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
 
-            const steps = [0.25, 0.5, 0.75];
-            for (const t of steps) {
-              // Vertical projective grid line (u = t, v from 0 to 1)
-              const pStart = evalHomography(H, t, 0);
-              const pEnd = evalHomography(H, t, 1);
-              ctx.beginPath();
-              ctx.moveTo(pStart.x, pStart.y);
-              ctx.lineTo(pEnd.x, pEnd.y);
-              ctx.stroke();
-
-              // Horizontal projective grid line (v = t, u from 0 to 1)
-              const hStart = evalHomography(H, 0, t);
-              const hEnd = evalHomography(H, 1, t);
-              ctx.beginPath();
-              ctx.moveTo(hStart.x, hStart.y);
-              ctx.lineTo(hEnd.x, hEnd.y);
-              ctx.stroke();
+          const steps = [0.25, 0.5, 0.75];
+          const curveSegs = imgSamplers ? 24 : 1;
+          for (const t of steps) {
+            // Vertical projective grid line (u = t, v from 0 to 1)
+            ctx.beginPath();
+            for (let k = 0; k <= curveSegs; k++) {
+              const v = k / curveSegs;
+              const pImg = imgSamplers
+                ? evalMeshPoint(imgHMatrix, imgSamplers, t, v)
+                : evalHomography(imgHMatrix, t, v);
+              const pv = imgToView(pImg);
+              if (k === 0) ctx.moveTo(pv.x, pv.y);
+              else ctx.lineTo(pv.x, pv.y);
             }
-            ctx.restore();
+            ctx.stroke();
+
+            // Horizontal projective grid line (v = t, u from 0 to 1)
+            ctx.beginPath();
+            for (let k = 0; k <= curveSegs; k++) {
+              const u = k / curveSegs;
+              const pImg = imgSamplers
+                ? evalMeshPoint(imgHMatrix, imgSamplers, u, t)
+                : evalHomography(imgHMatrix, u, t);
+              const pv = imgToView(pImg);
+              if (k === 0) ctx.moveTo(pv.x, pv.y);
+              else ctx.lineTo(pv.x, pv.y);
+            }
+            ctx.stroke();
           }
+          ctx.restore();
         }
 
-        // 4. Draw Quad Perimeter Border (double-stroke for contrast on any photo)
+        // 4. Draw Mesh Perimeter Border (double-stroke for contrast on any photo)
         ctx.beginPath();
-        ctx.moveTo(vPts[0].x, vPts[0].y);
-        ctx.lineTo(vPts[1].x, vPts[1].y);
-        ctx.lineTo(vPts[2].x, vPts[2].y);
-        ctx.lineTo(vPts[3].x, vPts[3].y);
+        ctx.moveTo(perimeterViewPts[0].x, perimeterViewPts[0].y);
+        for (let i = 1; i < perimeterViewPts.length; i++) {
+          ctx.lineTo(perimeterViewPts[i].x, perimeterViewPts[i].y);
+        }
         ctx.closePath();
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
         ctx.lineWidth = 4;
@@ -1026,18 +1388,111 @@
         // 5. Draw Top-Edge Direction Indicator (subtle cyan accent along TL -> TR)
         if (convex) {
           ctx.beginPath();
-          ctx.moveTo(vPts[0].x, vPts[0].y);
-          ctx.lineTo(vPts[1].x, vPts[1].y);
+          if (imgSamplers) {
+            for (let k = 0; k <= 18; k++) {
+              const pv = imgToView(evalMeshPoint(imgHMatrix, imgSamplers, k / 18, 0));
+              if (k === 0) ctx.moveTo(pv.x, pv.y);
+              else ctx.lineTo(pv.x, pv.y);
+            }
+          } else {
+            ctx.moveTo(vPts[0].x, vPts[0].y);
+            ctx.lineTo(vPts[1].x, vPts[1].y);
+          }
           ctx.strokeStyle = '#22d3ee';
           ctx.lineWidth = 2.5;
           ctx.stroke();
+        }
+
+        // 5b. Draw Hover Edge-Insert Ghost "+" Indicator
+        if (state.hoverEdgeInsert && state.draggingCorner === -1 && !state.draggingEdgePoint && !state.draggingQuad) {
+          const insV = imgToView(state.hoverEdgeInsert.pt);
+          const edgeMeta = EDGE_META[state.hoverEdgeInsert.edgeIdx];
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(insV.x, insV.y, 10, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = edgeMeta.color;
+          ctx.stroke();
+
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(insV.x - 4, insV.y);
+          ctx.lineTo(insV.x + 4, insV.y);
+          ctx.moveTo(insV.x, insV.y - 4);
+          ctx.lineTo(insV.x, insV.y + 4);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // 5c. Draw Interactive Edge Point Handles (Diamonds)
+        for (let eIdx = 0; eIdx < 4; eIdx++) {
+          const pts = state.edgePoints[eIdx];
+          const meta = EDGE_META[eIdx];
+          for (let pIdx = 0; pIdx < pts.length; pIdx++) {
+            const pv = imgToView(pts[pIdx]);
+            const isSelected =
+              state.selectedEdgePoint &&
+              state.selectedEdgePoint.edgeIdx === eIdx &&
+              state.selectedEdgePoint.pointIdx === pIdx;
+            const isDragging =
+              state.draggingEdgePoint &&
+              state.draggingEdgePoint.edgeIdx === eIdx &&
+              state.draggingEdgePoint.pointIdx === pIdx;
+            const isHovered =
+              state.hoverEdgePoint &&
+              state.hoverEdgePoint.edgeIdx === eIdx &&
+              state.hoverEdgePoint.pointIdx === pIdx;
+
+            const r = isDragging ? 9.5 : isHovered || isSelected ? 8.5 : 7;
+
+            if (isSelected || isDragging || isHovered) {
+              ctx.beginPath();
+              ctx.arc(pv.x, pv.y, r + 5, 0, Math.PI * 2);
+              ctx.fillStyle = `${meta.color}44`;
+              ctx.fill();
+            }
+
+            // Rotated diamond handle so edge points stay visually distinct from corners
+            ctx.beginPath();
+            ctx.moveTo(pv.x, pv.y - r);
+            ctx.lineTo(pv.x + r, pv.y);
+            ctx.lineTo(pv.x, pv.y + r);
+            ctx.lineTo(pv.x - r, pv.y);
+            ctx.closePath();
+            ctx.fillStyle = meta.color;
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#ffffff';
+            ctx.stroke();
+
+            // Compact badge label (e.g. T1, R1, B1, L1)
+            const badgeText = `${meta.short}${pIdx + 1}`;
+            ctx.font = '700 9px Inter, sans-serif';
+            const tw = ctx.measureText(badgeText).width;
+            const pw = tw + 8;
+            const ph = 14;
+            const ly = pv.y - r - 11;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            drawRoundedRect(ctx, pv.x - pw / 2, ly - ph / 2, pw, ph, 5);
+            ctx.fill();
+            ctx.strokeStyle = meta.color;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(badgeText, pv.x, ly + 0.5);
+          }
         }
 
         // 6. Draw Interactive Corner Handles
         for (let i = 0; i < 4; i++) {
           const p = vPts[i];
           const meta = CORNER_META[i];
-          const isSelected = i === state.selectedCorner;
+          const isSelected = !state.selectedEdgePoint && i === state.selectedCorner;
           const isDragging = i === state.draggingCorner;
           const isHovered = i === state.hoverCorner;
           const radius = isDragging ? 13 : isHovered || isSelected ? 11 : 9.5;
@@ -1107,21 +1562,39 @@
       }
 
       /**
-       * Renders the 3.5x magnified precision loupe around the currently dragged corner.
+       * Renders the 3.5x magnified precision loupe around the currently dragged corner or edge point.
        */
-      function updateLoupe(cornerIdx) {
-        if (cornerIdx < 0 || cornerIdx > 3) {
+      function updateLoupe() {
+        let pt = null;
+        let label = '';
+        let color = '#6366f1';
+
+        if (state.draggingCorner >= 0 && state.draggingCorner <= 3) {
+          pt = state.corners[state.draggingCorner];
+          const meta = CORNER_META[state.draggingCorner];
+          label = `${meta.label} · ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
+          color = meta.color;
+        } else if (state.draggingEdgePoint) {
+          const { edgeIdx, pointIdx } = state.draggingEdgePoint;
+          const edgePt = state.edgePoints[edgeIdx]?.[pointIdx];
+          if (edgePt) {
+            const meta = EDGE_META[edgeIdx];
+            pt = edgePt;
+            label = `${meta.short}${pointIdx + 1} · ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
+            color = meta.color;
+          }
+        }
+
+        if (!pt) {
           els.loupeContainer.classList.add('hidden');
           return;
         }
 
-        const pt = state.corners[cornerIdx];
         const vPt = imgToView(pt);
-        const meta = CORNER_META[cornerIdx];
 
         els.loupeContainer.classList.remove('hidden');
-        els.loupeLabel.textContent = `${meta.label} · ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
-        els.loupeLabel.style.backgroundColor = meta.color;
+        els.loupeLabel.textContent = label;
+        els.loupeLabel.style.backgroundColor = color;
 
         // Smart positioning so loupe never hides under the user's cursor or finger
         const loupeSize = 136;
@@ -1181,7 +1654,7 @@
         loupeCtx.lineTo(size, mid);
         loupeCtx.stroke();
 
-        loupeCtx.strokeStyle = meta.color;
+        loupeCtx.strokeStyle = color;
         loupeCtx.lineWidth = 1.25;
         loupeCtx.beginPath();
         loupeCtx.moveTo(mid, 0);
@@ -1217,7 +1690,7 @@
 
         renderSourceCanvas();
         updateCoordReadout();
-        updateLoupe(state.draggingCorner);
+        updateLoupe();
 
         if (state.isConvex) {
           const fullDims = renderRectifiedToCanvas(els.previewCanvas, PREVIEW_MAX_DIM);
@@ -1228,14 +1701,28 @@
       }
 
       function updateCoordReadout() {
-        const idx = state.selectedCorner;
-        const pt = state.corners[idx];
-        const meta = CORNER_META[idx];
-        els.coordReadout.textContent = `Selected: ${meta.label} (${Math.round(pt.x)}, ${Math.round(pt.y)})`;
+        const totalEdgePts = getTotalEdgePointCount();
+        els.edgeCountBadge.textContent = `${totalEdgePts} ${totalEdgePts === 1 ? 'pt' : 'pts'}`;
+        els.clearEdgePointsBtn.disabled = totalEdgePts === 0;
+        els.deleteEdgePointBtn.disabled = !state.selectedEdgePoint;
+
+        if (state.selectedEdgePoint) {
+          const { edgeIdx, pointIdx } = state.selectedEdgePoint;
+          const ep = state.edgePoints[edgeIdx]?.[pointIdx];
+          if (ep) {
+            const meta = EDGE_META[edgeIdx];
+            els.coordReadout.textContent = `Selected: ${meta.label} ${meta.short}${pointIdx + 1} (${Math.round(ep.x)}, ${Math.round(ep.y)})`;
+          }
+        } else {
+          const idx = state.selectedCorner;
+          const pt = state.corners[idx];
+          const meta = CORNER_META[idx];
+          els.coordReadout.textContent = `Selected: ${meta.label} (${Math.round(pt.x)}, ${Math.round(pt.y)})`;
+        }
 
         document.querySelectorAll('.corner-select-btn').forEach((btn) => {
           const cIdx = Number(btn.dataset.corner);
-          if (cIdx === idx) {
+          if (!state.selectedEdgePoint && cIdx === state.selectedCorner) {
             btn.className =
               'corner-select-btn inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold border transition bg-indigo-500/15 border-indigo-500/40 text-indigo-700 dark:text-indigo-200';
           } else {
@@ -1309,12 +1796,21 @@
 
         if (defaultCorners) {
           state.corners = defaultCorners.map((p) => ({ x: p.x, y: p.y }));
+          clearAllEdgePoints();
         } else {
           resetCornersToInset();
         }
 
         updateViewTransform();
         performRenderPass();
+      }
+
+      function clearAllEdgePoints() {
+        state.edgePoints = [[], [], [], []];
+        state.selectedEdgePoint = null;
+        state.draggingEdgePoint = null;
+        state.hoverEdgePoint = null;
+        state.hoverEdgeInsert = null;
       }
 
       function resetCornersToInset() {
@@ -1326,6 +1822,7 @@
           { x: state.srcWidth - mx, y: state.srcHeight - my },
           { x: mx, y: state.srcHeight - my },
         ];
+        clearAllEdgePoints();
       }
 
       function isSupportedImageFile(file) {
@@ -1806,29 +2303,216 @@
         return bestIdx;
       }
 
+      function findNearestEdgePoint(vx, vy, hitRadius) {
+        let best = null;
+        let bestDist = hitRadius;
+        for (let eIdx = 0; eIdx < 4; eIdx++) {
+          const pts = state.edgePoints[eIdx];
+          for (let pIdx = 0; pIdx < pts.length; pIdx++) {
+            const vp = imgToView(pts[pIdx]);
+            const d = Math.hypot(vp.x - vx, vp.y - vy);
+            if (d < bestDist) {
+              bestDist = d;
+              best = { edgeIdx: eIdx, pointIdx: pIdx };
+            }
+          }
+        }
+        return best;
+      }
+
+      /**
+       * Checks whether the cursor in view space is hovering near one of the 4 perimeter curves
+       * (for direct click-to-insert edge point). Returns { edgeIdx, s, pt } or null.
+       */
+      function findNearestEdgeInsertCandidate(vx, vy, maxViewDist = 14) {
+        if (!state.isConvex) return null;
+        const H = computeUnitSquareToQuadHomography(state.corners);
+        if (!H) return null;
+        const samplers = getTotalEdgePointCount() > 0 ? buildMeshSamplers(H) : null;
+
+        let best = null;
+        let bestDist = maxViewDist;
+        const samples = 40;
+
+        for (let eIdx = 0; eIdx < 4; eIdx++) {
+          for (let k = 1; k < samples; k++) {
+            const s = k / samples;
+            if (s < 0.04 || s > 0.96) continue;
+            const imgPt = samplers
+              ? (eIdx === 0
+                  ? evalMeshPoint(H, samplers, s, 0)
+                  : eIdx === 1
+                  ? evalMeshPoint(H, samplers, 1, s)
+                  : eIdx === 2
+                  ? evalMeshPoint(H, samplers, s, 1)
+                  : evalMeshPoint(H, samplers, 0, s))
+              : evalEdgeHomography(H, eIdx, s);
+            const vp = imgToView(imgPt);
+            const d = Math.hypot(vp.x - vx, vp.y - vy);
+            if (d < bestDist) {
+              bestDist = d;
+              best = { edgeIdx: eIdx, s, pt: imgPt };
+            }
+          }
+        }
+        return best;
+      }
+
+      function insertEdgePoint(edgeIdx, s, customImgPt = null) {
+        const H = computeUnitSquareToQuadHomography(state.corners);
+        if (!H) return -1;
+        const clampedS = Math.max(0.03, Math.min(0.97, s));
+
+        let pt = customImgPt;
+        if (!pt) {
+          const samplers = getTotalEdgePointCount() > 0 ? buildMeshSamplers(H) : null;
+          pt = samplers
+            ? (edgeIdx === 0
+                ? evalMeshPoint(H, samplers, clampedS, 0)
+                : edgeIdx === 1
+                ? evalMeshPoint(H, samplers, 1, clampedS)
+                : edgeIdx === 2
+                ? evalMeshPoint(H, samplers, clampedS, 1)
+                : evalMeshPoint(H, samplers, 0, clampedS))
+            : evalEdgeHomography(H, edgeIdx, clampedS);
+        }
+
+        const clampedPt = clampToImage(pt);
+        const newItem = { x: clampedPt.x, y: clampedPt.y, s: clampedS };
+        const arr = state.edgePoints[edgeIdx];
+        arr.push(newItem);
+        arr.sort((a, b) => a.s - b.s);
+        const newIdx = arr.indexOf(newItem);
+        state.selectedEdgePoint = { edgeIdx, pointIdx: newIdx };
+        return newIdx;
+      }
+
+      /**
+       * Adds a point at the midpoint of the largest open gap on the specified edge.
+       */
+      function addSmartEdgePoint(edgeIdx) {
+        if (!state.isConvex) {
+          showToast('Fix overlapping corners before adding edge points.', 'warning');
+          return;
+        }
+        const arr = state.edgePoints[edgeIdx];
+        const stops = [0, ...arr.map((p) => p.s).sort((a, b) => a - b), 1];
+        let bestMid = 0.5;
+        let bestGap = -1;
+        for (let i = 0; i < stops.length - 1; i++) {
+          const gap = stops[i + 1] - stops[i];
+          if (gap > bestGap) {
+            bestGap = gap;
+            bestMid = (stops[i] + stops[i + 1]) / 2;
+          }
+        }
+        if (bestGap < 0.06) {
+          showToast(`Maximum density reached on ${EDGE_META[edgeIdx].label} edge.`, 'warning');
+          return;
+        }
+        insertEdgePoint(edgeIdx, bestMid);
+        scheduleUpdate();
+      }
+
+      function removeEdgePoint(edgeIdx, pointIdx) {
+        const arr = state.edgePoints[edgeIdx];
+        if (!arr || pointIdx < 0 || pointIdx >= arr.length) return;
+        arr.splice(pointIdx, 1);
+
+        if (
+          state.selectedEdgePoint &&
+          state.selectedEdgePoint.edgeIdx === edgeIdx
+        ) {
+          if (arr.length > 0) {
+            state.selectedEdgePoint = {
+              edgeIdx,
+              pointIdx: Math.min(pointIdx, arr.length - 1),
+            };
+          } else {
+            state.selectedEdgePoint = null;
+          }
+        }
+        state.hoverEdgePoint = null;
+        scheduleUpdate();
+      }
+
+      function isPointInsideCurrentMesh(imgPt) {
+        if (getTotalEdgePointCount() === 0 || !state.isConvex) {
+          return isPointInQuad(imgPt, state.corners);
+        }
+        const H = computeUnitSquareToQuadHomography(state.corners);
+        if (!H) return isPointInQuad(imgPt, state.corners);
+        const samplers = buildMeshSamplers(H);
+        const poly = getMeshPerimeterPolygon(H, samplers, 14);
+        return isPointInPolygon(imgPt, poly);
+      }
+
+      els.sourceCanvas.addEventListener('contextmenu', (e) => {
+        if (state.srcWidth === 0) return;
+        const pos = getCanvasLocalCoords(e);
+        const edgeHit = findNearestEdgePoint(pos.x, pos.y, 20);
+        if (edgeHit) {
+          e.preventDefault();
+          removeEdgePoint(edgeHit.edgeIdx, edgeHit.pointIdx);
+          showToast(`Removed ${EDGE_META[edgeHit.edgeIdx].label} edge point`, 'info');
+        }
+      });
+
       els.sourceCanvas.addEventListener('pointerdown', (e) => {
         if (state.srcWidth === 0) return;
+        if (e.button === 2) return; // Right-click handled by contextmenu
         e.preventDefault();
         state.pointerType = e.pointerType || 'mouse';
 
         const pos = getCanvasLocalCoords(e);
         const hitRadius = state.pointerType === 'touch' ? 36 : 22;
-        const cornerIdx = findNearestCorner(pos.x, pos.y, hitRadius);
 
+        // 1. Check 4 corner handles first
+        const cornerIdx = findNearestCorner(pos.x, pos.y, hitRadius);
         if (cornerIdx !== -1) {
+          state.selectedEdgePoint = null;
           state.selectedCorner = cornerIdx;
           state.draggingCorner = cornerIdx;
+          state.hoverEdgeInsert = null;
           els.sourceCanvas.setPointerCapture(e.pointerId);
           scheduleUpdate();
           return;
         }
 
-        // Allow dragging the entire quadrilateral if clicking inside it
+        // 2. Check existing edge point handles
+        const edgeHit = findNearestEdgePoint(pos.x, pos.y, hitRadius);
+        if (edgeHit) {
+          state.selectedEdgePoint = { ...edgeHit };
+          state.draggingEdgePoint = { ...edgeHit };
+          state.hoverEdgeInsert = null;
+          els.sourceCanvas.setPointerCapture(e.pointerId);
+          scheduleUpdate();
+          return;
+        }
+
+        // 3. Click near an edge -> insert new edge point and drag immediately
+        const insertRadius = state.pointerType === 'touch' ? 22 : 14;
+        const edgeCandidate = findNearestEdgeInsertCandidate(pos.x, pos.y, insertRadius);
+        if (edgeCandidate) {
+          const newIdx = insertEdgePoint(edgeCandidate.edgeIdx, edgeCandidate.s, edgeCandidate.pt);
+          if (newIdx !== -1) {
+            state.draggingEdgePoint = { edgeIdx: edgeCandidate.edgeIdx, pointIdx: newIdx };
+            state.hoverEdgeInsert = null;
+            els.sourceCanvas.setPointerCapture(e.pointerId);
+            scheduleUpdate();
+            return;
+          }
+        }
+
+        // 4. Allow dragging the entire mesh if clicking inside it
         const imgPt = viewToImg(pos.x, pos.y);
-        if (isPointInQuad(imgPt, state.corners)) {
+        if (isPointInsideCurrentMesh(imgPt)) {
           state.draggingQuad = true;
           state.dragStartImg = imgPt;
           state.dragStartCorners = state.corners.map((p) => ({ x: p.x, y: p.y }));
+          state.dragStartEdgePoints = state.edgePoints.map((arr) =>
+            arr.map((p) => ({ x: p.x, y: p.y, s: p.s }))
+          );
           els.sourceCanvas.setPointerCapture(e.pointerId);
           els.sourceCanvas.style.cursor = 'grabbing';
         }
@@ -1846,17 +2530,34 @@
           return;
         }
 
+        if (state.draggingEdgePoint) {
+          e.preventDefault();
+          const { edgeIdx, pointIdx } = state.draggingEdgePoint;
+          const ep = state.edgePoints[edgeIdx]?.[pointIdx];
+          if (ep) {
+            const imgPt = clampToImage(viewToImg(pos.x, pos.y));
+            ep.x = imgPt.x;
+            ep.y = imgPt.y;
+            scheduleUpdate();
+          }
+          return;
+        }
+
         if (state.draggingQuad) {
           e.preventDefault();
           const imgPt = viewToImg(pos.x, pos.y);
           let dx = imgPt.x - state.dragStartImg.x;
           let dy = imgPt.y - state.dragStartImg.y;
 
-          // Keep all 4 corners strictly within source image boundaries
-          const minX = Math.min(...state.dragStartCorners.map((p) => p.x));
-          const maxX = Math.max(...state.dragStartCorners.map((p) => p.x));
-          const minY = Math.min(...state.dragStartCorners.map((p) => p.y));
-          const maxY = Math.max(...state.dragStartCorners.map((p) => p.y));
+          // Keep all corners and edge points strictly within source image boundaries
+          const allStartPts = [
+            ...state.dragStartCorners,
+            ...state.dragStartEdgePoints.flat(),
+          ];
+          const minX = Math.min(...allStartPts.map((p) => p.x));
+          const maxX = Math.max(...allStartPts.map((p) => p.x));
+          const minY = Math.min(...allStartPts.map((p) => p.y));
+          const maxY = Math.max(...allStartPts.map((p) => p.y));
 
           dx = Math.max(-minX, Math.min(state.srcWidth - maxX, dx));
           dy = Math.max(-minY, Math.min(state.srcHeight - maxY, dy));
@@ -1867,20 +2568,47 @@
               y: state.dragStartCorners[i].y + dy,
             };
           }
+          for (let eIdx = 0; eIdx < 4; eIdx++) {
+            const srcArr = state.dragStartEdgePoints[eIdx];
+            for (let pIdx = 0; pIdx < srcArr.length; pIdx++) {
+              state.edgePoints[eIdx][pIdx] = {
+                x: srcArr[pIdx].x + dx,
+                y: srcArr[pIdx].y + dy,
+                s: srcArr[pIdx].s,
+              };
+            }
+          }
           scheduleUpdate();
           return;
         }
 
         // Hover feedback for mouse users
         if (e.pointerType !== 'touch') {
-          const hit = findNearestCorner(pos.x, pos.y, 20);
-          if (hit !== state.hoverCorner) {
-            state.hoverCorner = hit;
+          const hitCorner = findNearestCorner(pos.x, pos.y, 20);
+          const hitEdgePt = hitCorner === -1 ? findNearestEdgePoint(pos.x, pos.y, 18) : null;
+          const insertCandidate =
+            hitCorner === -1 && !hitEdgePt
+              ? findNearestEdgeInsertCandidate(pos.x, pos.y, 14)
+              : null;
+
+          const edgeHoverChanged =
+            JSON.stringify(hitEdgePt) !== JSON.stringify(state.hoverEdgePoint);
+          const insertChanged =
+            (insertCandidate?.edgeIdx ?? -1) !== (state.hoverEdgeInsert?.edgeIdx ?? -1) ||
+            Math.abs((insertCandidate?.s ?? 0) - (state.hoverEdgeInsert?.s ?? 0)) > 0.005;
+
+          if (hitCorner !== state.hoverCorner || edgeHoverChanged || insertChanged) {
+            state.hoverCorner = hitCorner;
+            state.hoverEdgePoint = hitEdgePt;
+            state.hoverEdgeInsert = insertCandidate;
             renderSourceCanvas();
           }
-          if (hit !== -1) {
+
+          if (hitCorner !== -1 || hitEdgePt) {
             els.sourceCanvas.style.cursor = 'grab';
-          } else if (isPointInQuad(viewToImg(pos.x, pos.y), state.corners)) {
+          } else if (insertCandidate) {
+            els.sourceCanvas.style.cursor = 'copy';
+          } else if (isPointInsideCurrentMesh(viewToImg(pos.x, pos.y))) {
             els.sourceCanvas.style.cursor = 'move';
           } else {
             els.sourceCanvas.style.cursor = 'crosshair';
@@ -1889,8 +2617,9 @@
       });
 
       function endPointerDrag(e) {
-        if (state.draggingCorner !== -1 || state.draggingQuad) {
+        if (state.draggingCorner !== -1 || state.draggingEdgePoint || state.draggingQuad) {
           state.draggingCorner = -1;
+          state.draggingEdgePoint = null;
           state.draggingQuad = false;
           els.sourceCanvas.style.cursor = 'crosshair';
           try {
@@ -1904,13 +2633,23 @@
       els.sourceCanvas.addEventListener('pointercancel', endPointerDrag);
 
       // -----------------------------------------------------------------------
-      // Corner Utility Actions (Rotate, Auto-Order, Reset, Keyboard Nudge)
+      // Corner & Edge Point Utility Actions (Rotate, Auto-Order, Reset, Nudge)
       // -----------------------------------------------------------------------
 
       // Cycle corner assignments clockwise (effectively rotates output by 90° CCW)
       els.rotateCornersBtn.addEventListener('click', () => {
         const [tl, tr, br, bl] = state.corners;
         state.corners = [bl, tl, tr, br];
+
+        const [eTop, eRight, eBottom, eLeft] = state.edgePoints;
+        state.edgePoints = [
+          eLeft.map((p) => ({ x: p.x, y: p.y, s: 1 - p.s })).sort((a, b) => a.s - b.s),
+          eTop.map((p) => ({ x: p.x, y: p.y, s: p.s })),
+          eRight.map((p) => ({ x: p.x, y: p.y, s: 1 - p.s })).sort((a, b) => a.s - b.s),
+          eBottom.map((p) => ({ x: p.x, y: p.y, s: p.s })),
+        ];
+        state.selectedEdgePoint = null;
+
         scheduleUpdate();
         showToast('Rotated corner orientation by 90°', 'info');
       });
@@ -1942,6 +2681,7 @@
           sorted[(tlIdx + 2) % 4],
           sorted[(tlIdx + 3) % 4],
         ];
+        clearAllEdgePoints();
         scheduleUpdate();
         showToast('Corners auto-ordered (TL → TR → BR → BL)', 'success');
       });
@@ -1950,7 +2690,41 @@
       els.resetCornersBtn.addEventListener('click', () => {
         resetCornersToInset();
         scheduleUpdate();
-        showToast('Corners reset to default frame', 'info');
+        showToast('Corners & edge points reset to default frame', 'info');
+      });
+
+      // Edge Point toolbar buttons
+      document.querySelectorAll('.add-edge-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          addSmartEdgePoint(Number(btn.dataset.addEdge));
+        });
+      });
+
+      els.addAllMidpointsBtn.addEventListener('click', () => {
+        if (!state.isConvex) {
+          showToast('Fix overlapping corners before adding edge points.', 'warning');
+          return;
+        }
+        for (let eIdx = 0; eIdx < 4; eIdx++) {
+          if (state.edgePoints[eIdx].length === 0) {
+            insertEdgePoint(eIdx, 0.5);
+          }
+        }
+        state.selectedEdgePoint = { edgeIdx: 0, pointIdx: 0 };
+        scheduleUpdate();
+        showToast('Added midpoints on all 4 edges', 'success');
+      });
+
+      els.deleteEdgePointBtn.addEventListener('click', () => {
+        if (!state.selectedEdgePoint) return;
+        const { edgeIdx, pointIdx } = state.selectedEdgePoint;
+        removeEdgePoint(edgeIdx, pointIdx);
+      });
+
+      els.clearEdgePointsBtn.addEventListener('click', () => {
+        clearAllEdgePoints();
+        scheduleUpdate();
+        showToast('Cleared all edge points', 'info');
       });
 
       // Toggle perspective alignment grid
@@ -1963,6 +2737,7 @@
       // Corner selector pills
       document.querySelectorAll('.corner-select-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
+          state.selectedEdgePoint = null;
           state.selectedCorner = Number(btn.dataset.corner);
           updateCoordReadout();
           renderSourceCanvas();
@@ -1973,11 +2748,22 @@
       document.querySelectorAll('.nudge-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const [dx, dy] = btn.dataset.nudge.split(',').map(Number);
-          nudgeSelectedCorner(dx, dy);
+          nudgeSelectedPoint(dx, dy);
         });
       });
 
-      function nudgeSelectedCorner(dx, dy) {
+      function nudgeSelectedPoint(dx, dy) {
+        if (state.selectedEdgePoint) {
+          const { edgeIdx, pointIdx } = state.selectedEdgePoint;
+          const ep = state.edgePoints[edgeIdx]?.[pointIdx];
+          if (ep) {
+            const clamped = clampToImage({ x: ep.x + dx, y: ep.y + dy });
+            ep.x = clamped.x;
+            ep.y = clamped.y;
+            scheduleUpdate();
+            return;
+          }
+        }
         const pt = state.corners[state.selectedCorner];
         state.corners[state.selectedCorner] = clampToImage({
           x: pt.x + dx,
@@ -1986,7 +2772,7 @@
         scheduleUpdate();
       }
 
-      // Keyboard precision nudging (Arrow keys = 1px, Shift+Arrow = 10px, 1-4 selects corner)
+      // Keyboard precision nudging (Arrow keys = 1px, Shift+Arrow = 10px, 1-4 selects corner, Del deletes edge pt)
       window.addEventListener('keydown', (e) => {
         const tag = document.activeElement?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -1996,7 +2782,15 @@
           return;
         }
 
+        if ((e.key === 'Delete' || e.key === 'Backspace') && state.selectedEdgePoint) {
+          e.preventDefault();
+          const { edgeIdx, pointIdx } = state.selectedEdgePoint;
+          removeEdgePoint(edgeIdx, pointIdx);
+          return;
+        }
+
         if (['1', '2', '3', '4'].includes(e.key)) {
+          state.selectedEdgePoint = null;
           state.selectedCorner = Number(e.key) - 1;
           updateCoordReadout();
           renderSourceCanvas();
@@ -2006,16 +2800,16 @@
         const step = e.shiftKey ? 10 : 1;
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
-          nudgeSelectedCorner(-step, 0);
+          nudgeSelectedPoint(-step, 0);
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
-          nudgeSelectedCorner(step, 0);
+          nudgeSelectedPoint(step, 0);
         } else if (e.key === 'ArrowUp') {
           e.preventDefault();
-          nudgeSelectedCorner(0, -step);
+          nudgeSelectedPoint(0, -step);
         } else if (e.key === 'ArrowDown') {
           e.preventDefault();
-          nudgeSelectedCorner(0, step);
+          nudgeSelectedPoint(0, step);
         }
       });
 
